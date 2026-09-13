@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0f18">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>NEON RUSH - Mobile Gamepad Controller</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/player.css">
+</head>
+<body class="controller-body">
+
+  <!-- PERSISTENT 3D CAR PREVIEW STAGE (LOGIN / WAITING / COUNTDOWN) -->
+  <div id="car-stage-wrapper" class="car-stage-wrapper">
+    <canvas id="phone-car-canvas"></canvas>
+    <div class="stage-gradient-overlay"></div>
+  </div>
+
+  <!-- 1. LOGIN SCREEN -->
+  <div id="join-screen" class="mobile-screen active">
+    <div class="join-container">
+      <div class="join-header">
+        <h1 class="game-title">NEON RUSH <span class="accent-text">ARENA</span></h1>
+        <div class="controller-tag">WIRELESS MOBILE CONTROLLER</div>
+      </div>
+
+      <!-- CAR SELECTION BAR -->
+      <div class="car-select-control">
+        <button type="button" id="btn-prev-car" class="carousel-nav" aria-label="Previous Car">◀</button>
+        <div class="car-badge-info">
+          <span id="car-name-text" class="car-name">SPEEDSTER</span>
+          <span id="car-stat-text" class="car-stats">⚡ SPEED 95 • ACCEL 90</span>
+        </div>
+        <button type="button" id="btn-next-car" class="carousel-nav" aria-label="Next Car">▶</button>
+      </div>
+
+      <form id="join-form" class="join-form" onsubmit="return false;">
+        <div class="form-group">
+          <label for="input-driver-name">DRIVER NAME</label>
+          <input type="text" id="input-driver-name" maxlength="12" placeholder="Enter your name" autocomplete="off" required>
+        </div>
+
+        <div class="form-group">
+          <label for="input-room-code">ROOM CODE</label>
+          <input type="text" id="input-room-code" maxlength="4" placeholder="e.g. A7K9" autocomplete="off" autocorrect="off" autocapitalize="characters" required>
+        </div>
+
+        <div id="join-conn-status" class="join-conn-badge connecting">
+          <span class="pulse-dot"></span>
+          <span id="join-conn-text">CONNECTING TO WI-FI SERVER...</span>
+        </div>
+
+        <div id="join-error-msg" class="error-banner hidden"></div>
+
+        <button type="button" id="btn-join-race" class="btn-giant-join">
+          JOIN RACE 🏎️
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. WAITING FOR HOST SCREEN -->
+  <div id="waiting-screen" class="mobile-screen">
+    <div class="waiting-container">
+      <div class="waiting-header">
+        <span class="waiting-badge">PADDOCK READY</span>
+        <h2 id="waiting-driver-tag" class="waiting-driver">DRIVER #01</h2>
+      </div>
+
+      <div class="status-box">
+        <div class="status-pill connected-pill">CONNECTED ✓</div>
+        <div class="waiting-subtext">WAITING FOR HOST TO START RACE</div>
+      </div>
+
+      <div class="driver-count-box">
+        <span class="count-label">DRIVERS CONNECTED</span>
+        <div id="waiting-driver-count" class="count-val">1 / 8</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. SYNCHRONIZED COUNTDOWN OVERLAY (3, 2, 1, GO!) -->
+  <div id="countdown-screen" class="mobile-screen">
+    <div class="countdown-container">
+      <div class="countdown-title">GET READY</div>
+      <div class="countdown-display">
+        <div id="countdown-num" class="countdown-digit">3</div>
+      </div>
+      <div id="countdown-hint" class="countdown-hint">REV YOUR ENGINE</div>
+    </div>
+  </div>
+
+  <!-- 4. PROFESSIONAL LANDSCAPE CONTROLLER -->
+  <div id="gamepad-screen" class="mobile-screen">
+
+    <!-- CONTROLLER TOP STATUS BAR -->
+    <header class="controller-header">
+      <div class="header-left">
+        <span id="driver-avatar-dot" class="avatar-dot"></span>
+        <span id="header-driver-name" class="driver-name-label">DRIVER</span>
+        <span id="header-car-name" class="car-badge">GT-R</span>
+      </div>
+
+      <div class="header-center">
+        <div class="stat-pill"><span class="lbl">POS</span> <b id="pad-pos" class="val">1st</b></div>
+        <div class="center-speed-badge">
+          <span class="tacho-speed" id="pad-speed-readout">0</span>
+          <span class="tacho-unit">KM/H</span>
+        </div>
+        <div class="stat-pill"><span class="lbl">ROUND</span> <b id="pad-lap" class="val">1/1</b></div>
+        <div class="stat-pill health-pill"><span class="lbl">HP</span> <b id="pad-health" class="val">100%</b></div>
+      </div>
+
+      <div class="header-right">
+        <div class="control-mode-selector">
+          <button type="button" id="btn-mode-touch" class="btn-mode active">TOUCH</button>
+          <button type="button" id="btn-mode-tilt" class="btn-mode">TILT</button>
+        </div>
+        <span id="conn-dot" class="conn-dot online" title="Connected"></span>
+      </div>
+    </header>
+
+    <!-- TILT CALIBRATION STRIP (SHOWN IN TILT MODE) -->
+    <div id="gyro-banner" class="gyro-banner hidden">
+      <span>TILT STEERING ACTIVE</span>
+      <div class="tilt-bar-bg"><div id="tilt-indicator-line" class="tilt-bar-fill"></div></div>
+      <button type="button" id="btn-calibrate-gyro" class="btn-sm-calibrate">🎯 CALIBRATE</button>
+    </div>
+
+    <!-- MAIN LANDSCAPE GAMEPAD CONTROLS LAYER (CENTER 100% TRANSPARENT FOR 3D RACING VIEW) -->
+    <main class="gamepad-main">
+
+      <!-- BOTTOM-LEFT: CIRCULAR STEERING & DRIFT -->
+      <section class="gamepad-side side-left">
+        <!-- DRIFT PILL (TOP OF STEERING) -->
+        <button type="button" id="btn-drift" class="btn-drift-pill" aria-label="Drift">
+          <span>⚡ DRIFT</span>
+        </button>
+
+        <!-- CIRCULAR STEERING BUTTONS ROW (ENLARGED 90-120px) -->
+        <div class="steer-buttons-row">
+          <button type="button" id="btn-steer-left" class="btn-steer-circle" aria-label="Steer Left">
+            <span class="steer-arrow">◀</span>
+            <span class="steer-label">LEFT</span>
+          </button>
+
+          <button type="button" id="btn-steer-right" class="btn-steer-circle" aria-label="Steer Right">
+            <span class="steer-arrow">▶</span>
+            <span class="steer-label">RIGHT</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- BOTTOM-RIGHT: PEDALS, UTILITIES & NITRO -->
+      <section class="gamepad-side side-right">
+        <!-- NITRO BUTTON (TOP OF RIGHT POD) -->
+        <button type="button" id="btn-nitro" class="btn-nitro-compact" aria-label="Nitro Boost">
+          <div class="nitro-content-wrap">
+            <span class="nitro-icon">🔥</span>
+            <span class="nitro-title">NITRO BOOST</span>
+          </div>
+          <div class="nitro-energy-track">
+            <div id="pad-nitro-fill" class="nitro-energy-fill" style="width: 100%;"></div>
+          </div>
+        </button>
+
+        <!-- UTILITY ROW: HORN & RESET -->
+        <div class="util-buttons-row">
+          <button type="button" id="btn-horn" class="btn-util-pill" title="Horn" aria-label="Horn">
+            <span class="util-icon">📢</span>
+            <span class="util-text">HORN</span>
+          </button>
+          <button type="button" id="btn-reset-car" class="btn-util-pill" title="Reset Car" aria-label="Reset Car">
+            <span class="util-icon">↻</span>
+            <span class="util-text">RESET</span>
+          </button>
+        </div>
+
+        <!-- COMPACT PEDALS CLUSTER -->
+        <div class="pedals-cluster">
+          <button type="button" id="btn-brake" class="btn-pedal btn-pedal-brake" aria-label="Brake / Reverse">
+            <span class="pedal-icon">🛑</span>
+            <span class="pedal-name">BRAKE</span>
+            <span class="pedal-sub">REV</span>
+          </button>
+
+          <button type="button" id="btn-throttle" class="btn-pedal btn-pedal-gas" aria-label="Gas / Accelerate">
+            <span class="pedal-icon">▲</span>
+            <span class="pedal-name">GAS</span>
+            <span class="pedal-sub">ACCEL</span>
+          </button>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- ELIMINATED RED OVERLAY -->
+    <div id="eliminated-overlay" class="eliminated-overlay hidden">
+      <div class="eliminated-box">
+        <div class="eliminated-icon">🔴</div>
+        <div class="eliminated-title">CRITICAL DAMAGE</div>
+        <div class="eliminated-sub">YOU HAVE BEEN ELIMINATED</div>
+      </div>
+    </div>
+
+    <!-- NOTIFICATION TOAST -->
+    <div id="pad-overlay-msg" class="pad-toast hidden">
+      <div id="pad-toast-text">READY</div>
+    </div>
+
+  </div>
+
+  <!-- PORTRAIT ROTATION BLOCKER OVERLAY (PLACED AFTER GAMEPAD FOR PROPER CSS CASCADE) -->
+  <div id="portrait-blocker" class="portrait-warning">
+    <div class="rotate-icon">↻</div>
+    <div class="rotate-title">ROTATE YOUR PHONE</div>
+    <div class="rotate-sub">LANDSCAPE MODE REQUIRED FOR RACING</div>
+  </div>
+
+  <script type="module" src="/src/player.js"></script>
+</body>
+</html>

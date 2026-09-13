@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NEON RUSH ARENA - Real-World City Racing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <!-- 3D WebGL Canvas -->
+  <div id="canvas-container">
+    <canvas id="game-canvas"></canvas>
+  </div>
+
+  <!-- Main Host UI Overlay -->
+  <div id="host-ui">
+
+    <!-- UNIFIED TOP SLIM HEADER BAR (ZERO DUPLICATE LAYERS) -->
+    <header class="top-nav">
+      <!-- LEFT: BRAND LOGO & TRACK INFO -->
+      <div class="top-left-brand">
+        <span class="brand-icon">🏎️</span>
+        <h1 class="brand-title">NEON RUSH <span class="accent-text">ARENA</span></h1>
+        <span class="expo-badge">PRO TOUR</span>
+        <span class="hud-status-badge" id="hud-race-status">● LIVE</span>
+        <span class="hud-track-sub" id="hud-track-name">INDIAN PRO CHAMPIONSHIP</span>
+      </div>
+
+      <!-- CENTER: RACE TIMER & LAP STATE -->
+      <div class="top-center-telemetry">
+        <div class="hud-time-container">
+          <div class="time-block">
+            <span class="lbl">TIME</span>
+            <span id="hud-timer" class="val">00:00.0</span>
+          </div>
+          <div class="lap-block">
+            <span class="lbl">ROUND</span>
+            <span id="hud-lap-indicator" class="val">1 / 1</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: NETWORK STATUS, RACER COUNT & UTILITY BUTTONS -->
+      <div class="top-meta">
+        <div id="wifi-indicator" class="meta-pill" title="Network Connection Status">
+          <span class="pulse-dot"></span>
+          <span id="wifi-ip-text">Connecting...</span>
+        </div>
+        <div class="racers-count-pill" title="Total Connected Racers">
+          <span class="lbl">RACERS</span>
+          <span class="val"><b id="hud-position-num">0</b> / <span id="hud-total-racers">8</span></span>
+        </div>
+        <button id="btn-audio-toggle" class="btn-icon" title="Toggle Sound">🔊</button>
+        <button id="btn-cam-toggle" class="btn-icon" title="Switch Camera (Press C)">🎥 <span id="cam-name">CHASE</span></button>
+        <button id="btn-reset-game-top" class="btn-icon btn-reset-icon" title="Reset Game (Clear racers & reset to lobby)">🔄 RESET</button>
+        <button id="btn-fullscreen" class="btn-icon" title="Fullscreen">⛶</button>
+      </div>
+    </header>
+
+    <!-- LOBBY SCREEN -->
+    <section id="lobby-screen" class="ui-panel screen active">
+      <div class="lobby-grid">
+
+        <!-- LEFT: QR & JOIN INFO -->
+        <div class="glass-card join-card">
+          <div class="card-tag">SCAN TO JOIN ARENA</div>
+          <div class="qr-wrapper">
+            <img id="qr-image" src="" alt="Scan to join room">
+            <div id="qr-loading" class="spinner"></div>
+          </div>
+          <div class="room-code-box">
+            <span class="code-label">ROOM CODE</span>
+            <div id="room-code-display" class="giant-code">----</div>
+          </div>
+          <div class="url-manual-box">
+            <span class="manual-label">LOCAL WI-FI MULTIPLAYER</span>
+            <div class="wifi-note" style="font-size: 11px; color: var(--accent-cyan); font-weight: 700; margin-bottom: 4px;">Connect all phones to the same Wi-Fi</div>
+            <div id="direct-url-text" class="manual-url">http://...</div>
+          </div>
+          <div class="expo-toggle-wrapper">
+            <label class="switch-label">
+              <input type="checkbox" id="check-expo-mode">
+              <span class="switch-custom"></span>
+              <span class="label-text">Auto Expo Loop (15s)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- RIGHT: ROSTER & CONTROLS -->
+        <div class="glass-card roster-card">
+          <div class="roster-header">
+            <div class="roster-title-group">
+              <div class="card-tag">DRIVER PADDOCK</div>
+              <h2 class="roster-count"><span id="player-count">0</span> / 8 RACERS READY</h2>
+            </div>
+            <div class="host-actions">
+              <button id="btn-add-bot" class="btn-secondary" title="Add simulated AI racer for testing">
+                + ADD BOT
+              </button>
+              <button id="btn-reset-game-lobby" class="btn-secondary btn-danger-subtle" title="Reset game and clear paddock">
+                RESET GAME 🔄
+              </button>
+              <button id="btn-start-race" class="btn-glow-primary" disabled>
+                START RACE 🏁
+              </button>
+            </div>
+          </div>
+
+          <!-- CONNECTED PLAYERS LIST -->
+          <div id="player-list" class="player-grid">
+            <div class="empty-roster-msg">
+              <span class="pulsing-icon">📱</span>
+              <p>Waiting for drivers to scan QR code...</p>
+              <small>Need at least 1 racer or click "+ ADD BOT" to test immediately!</small>
+            </div>
+          </div>
+
+          <!-- TRACK SELECTION STRIP -->
+          <div class="track-select-box">
+            <div class="card-tag">CHAMPIONSHIP CIRCUIT SELECTION</div>
+            <div class="track-cards-row">
+              <button type="button" class="track-card active" data-track="GRAND_PRIX">
+                <span class="track-badge">INDIAN GP</span>
+                <span class="track-title">Indian Pro Circuit</span>
+                <span class="track-meta">3.8 KM • 14 TURNS • DAYLIGHT</span>
+              </button>
+              <button type="button" class="track-card" data-track="COASTAL">
+                <span class="track-badge">SCENIC COAST</span>
+                <span class="track-title">Coastal Express</span>
+                <span class="track-meta">4.2 KM • 11 TURNS • SUNSET</span>
+              </button>
+              <button type="button" class="track-card" data-track="ALPHA_RACING">
+                <span class="track-badge">ALPHA PRO</span>
+                <span class="track-title">Alpha Arena</span>
+                <span class="track-meta">4.5 KM • 16 TURNS • DUSK ARENA</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- KEYBOARD CONTROL HINT FOR HOST -->
+          <div class="host-shortcuts">
+            <span>💻 Host Keyboard: <b>W/↑</b> Gas | <b>S/↓</b> Brake | <b>A/D/←/→</b> Steer | <b>SPACE</b> Nitro | <b>R</b> Reset | <b>C</b> Camera | <b>1-8</b> Focus Racer</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROFESSIONAL EDGE-ONLY RACE HUD (CENTER 100% CLEAR) -->
+    <section id="race-hud" class="screen">
+      <!-- COUNTDOWN OVERLAY -->
+      <div id="countdown-banner" class="countdown-overlay hidden">
+        <div id="countdown-number" class="countdown-digit">3</div>
+        <div id="countdown-subtext" class="countdown-sub">REV YOUR ENGINES!</div>
+      </div>
+
+      <!-- 1. RIGHT SIDE: SLEEK NON-INTRUSIVE COMPACT RACER STRIP -->
+      <div class="hud-zone zone-right-panel">
+        <div class="compact-leaderboard-box">
+          <div class="compact-leaderboard-header">
+            <div class="leaderboard-title-group">
+              <span class="live-dot">●</span>
+              <span class="compact-title">RACERS</span>
+            </div>
+            <div style="display: flex; gap: 6px; align-items: center;">
+              <button id="btn-cam-mode" class="cam-toggle-btn" title="Toggle Camera Focus (C)">🎥 CHASE P1</button>
+              <button id="btn-reset-game-top" class="cam-toggle-btn" style="background: rgba(239, 68, 68, 0.25); border-color: rgba(239, 68, 68, 0.6); color: #fca5a5;" title="Reset game and return to lobby without reload">🔄 RESET</button>
+            </div>
+          </div>
+          
+          <div id="cam-focus-indicator" class="compact-focus-bar">
+            <span id="chase-target-text" class="chase-target-label">Following: Racer 1</span>
+          </div>
+
+          <!-- DYNAMIC RACER ROWS (COMPACT 26px ROWS, ZERO VIDEO FEEDS) -->
+          <div id="leaderboard-entries" class="compact-leaderboard-list"></div>
+
+          <div class="compact-shortcut-hint">
+            <span><b>1-8</b>: Chase • <b>C</b>: Cycle • <b>0</b>: Pack</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. BOTTOM-LEFT HUD: TRACK MINIMAP RADAR -->
+      <div class="hud-zone zone-bottom-left">
+        <div class="minimap-frame">
+          <canvas id="minimap-canvas" width="160" height="160"></canvas>
+          <div class="minimap-tag">TRACK RADAR</div>
+        </div>
+      </div>
+
+      <!-- 3. BOTTOM-LEFT DOCKED NOTIFICATION / GAME LOG -->
+      <div class="hud-zone zone-notification-dock">
+        <div id="side-notification" class="bottom-notif hidden">
+          <div class="notif-badge" id="notif-badge">OVERTAKE!</div>
+          <div class="notif-text" id="notif-text">Driver &rarr; P2</div>
+        </div>
+      </div>
+
+      <!-- 4. BOTTOM-CENTER HUD: SPEED, RPM, GEAR & NITRO TELEMETRY -->
+      <div class="hud-zone zone-bottom-center">
+        <div class="telemetry-cluster">
+          <!-- RPM METER STRIP -->
+          <div class="rpm-meter-wrap">
+            <div class="rpm-label-row">
+              <span class="rpm-unit">RPM</span>
+              <span id="hud-rpm-num" class="rpm-val">1200</span>
+              <span class="rpm-redline">LIMIT 9000</span>
+            </div>
+            <div class="rpm-bar-track">
+              <div id="hud-rpm-fill" class="rpm-bar-fill" style="width: 15%;"></div>
+            </div>
+          </div>
+
+          <!-- SPEEDOMETER -->
+          <div class="speed-digit-box">
+            <span id="hud-speed-num" class="speed-num">0</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+
+          <!-- 6-SPEED TRANSMISSION GEAR -->
+          <div class="gear-pill">
+            <span>GEAR</span>
+            <b id="hud-gear">1</b>
+          </div>
+
+          <!-- INTEGRATED NITRO BAR -->
+          <div class="nitro-mini-widget">
+            <div class="gauge-label-row">
+              <span>NITRO BOOST</span>
+              <span id="hud-nitro-pct">100%</span>
+            </div>
+            <div class="gauge-track">
+              <div id="hud-nitro-bar" class="gauge-fill nitro-fill" style="width: 100%;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. BOTTOM-RIGHT HUD: VEHICLE INTEGRITY GAUGE -->
+      <div class="hud-zone zone-bottom-right">
+        <div class="vehicle-health-widget">
+          <div class="gauge-label-row">
+            <span>VEHICLE INTEGRITY</span>
+            <span id="hud-health-pct">100%</span>
+          </div>
+          <div class="gauge-track">
+            <div id="hud-health-bar" class="gauge-fill health-fill" style="width: 100%;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RESULTS & PODIUM SCREEN (TOP 3 WINNERS) -->
+    <section id="results-screen" class="ui-panel screen">
+      <div class="podium-container glass-card">
+        <div class="results-header">
+          <h1 class="results-title">RACE CLASSIFICATION</h1>
+          <div id="expo-countdown" class="expo-countdown-text">Returning to Paddock in 15s...</div>
+        </div>
+
+        <!-- TOP 3 WINNER PODIUM -->
+        <div class="podium-stage">
+          <!-- 2nd Place -->
+          <div class="podium-col p-second">
+            <div class="podium-medal">🥈 2ND PLACE</div>
+            <div class="podium-driver" id="podium-2-driver">--</div>
+            <div class="podium-car-name" id="podium-2-car">--</div>
+            <div class="podium-time" id="podium-2-time">--</div>
+            <div class="podium-block block-2">2</div>
+          </div>
+
+          <!-- 1st Place (WINNER) -->
+          <div class="podium-col p-first">
+            <div class="podium-crown">👑 WINNER</div>
+            <div class="podium-medal">🥇 1ST PLACE</div>
+            <div class="podium-driver" id="podium-1-driver">--</div>
+            <div class="podium-car-name" id="podium-1-car">--</div>
+            <div class="podium-time" id="podium-1-time">--</div>
+            <div class="podium-block block-1">1</div>
+          </div>
+
+          <!-- 3rd Place -->
+          <div class="podium-col p-third">
+            <div class="podium-medal">🥉 3RD PLACE</div>
+            <div class="podium-driver" id="podium-3-driver">--</div>
+            <div class="podium-car-name" id="podium-3-car">--</div>
+            <div class="podium-time" id="podium-3-time">--</div>
+            <div class="podium-block block-3">3</div>
+          </div>
+        </div>
+
+        <!-- FULL RESULTS TABLE -->
+        <div class="full-standings-table">
+          <div class="table-head">
+            <span>POS</span>
+            <span>DRIVER</span>
+            <span>VEHICLE</span>
+            <span>STATUS</span>
+            <span>BEST LAP</span>
+            <span>TOTAL TIME</span>
+          </div>
+          <div id="results-table-body" class="table-body">
+            <!-- Dynamic rows with red ELIMINATED tags -->
+          </div>
+        </div>
+
+        <div class="results-actions">
+          <button id="btn-restart-game" class="btn-glow-primary" title="Restart race immediately with same drivers">
+            RESTART GAME 🏎️
+          </button>
+          <button id="btn-new-game" class="btn-secondary" title="Return to paddock for next heat">
+            NEW GAME 🏁
+          </button>
+          <button id="btn-reset-room" class="btn-danger-outline" title="Reset room code and clear all drivers">
+            RESET ROOM 🔄
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script type="module" src="/src/host.js"></script>
+</body>
+</html>
