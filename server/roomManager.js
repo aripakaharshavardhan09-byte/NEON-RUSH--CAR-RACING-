@@ -203,7 +203,9 @@ export class RoomManager {
         drift: false,
         horn: false,
         reset: false
-      }
+      },
+      inputSequence: -1,
+      lastInputAt: 0
     };
 
     room.players.set(player.id, player);
@@ -213,14 +215,20 @@ export class RoomManager {
     return { success: true, room, player, isReconnect: false };
   }
 
-  updatePlayerInputs(idOrSocketId, inputs) {
+  updatePlayerInputs(idOrSocketId, inputs = {}) {
     let mapping = this.socketMap.get(idOrSocketId);
     let room = mapping ? mapping.room : this.getRoomByPlayerId(idOrSocketId);
     let player = mapping ? mapping.player : this.getPlayer(room, idOrSocketId);
 
     if (!room || !player) return null;
 
-    player.lastInputAt=Date.now();
+    // Inputs are accepted only from the socket currently bound to this player.
+    // Sequence numbers make delayed/replayed packets harmless.
+    if (mapping && player.socketId !== idOrSocketId) return null;
+    const sequence = Number.isInteger(inputs.sequence) ? inputs.sequence : null;
+    if (sequence !== null && sequence <= player.inputSequence) return { room, player, stale: true };
+    if (sequence !== null) player.inputSequence = sequence;
+    player.lastInputAt = Date.now();
     // Sanitize inputs
     if (typeof inputs.steer === 'number') {
       player.inputs.steer = Math.max(-1, Math.min(1, inputs.steer));
@@ -244,7 +252,12 @@ export class RoomManager {
       player.inputs.reset = inputs.reset;
     }
 
-    return { room, player };
+    return { room, player, stale: false, sequence: player.inputSequence };
+  }
+
+  isHost(roomCode, socketId) {
+    const room = this.getRoom(roomCode);
+    return !!room && room.hostId === socketId;
   }
 
   handleDisconnect(socketId) {
@@ -256,6 +269,11 @@ export class RoomManager {
     // Check if host disconnected
     for (const [code, room] of this.rooms.entries()) {
       if (room.hostId === socketId) {
+        const successor = Array.from(room.players.values()).find((p) => p.connected && !p.isBot && p.socketId !== socketId);
+        if (successor) {
+          room.hostId = successor.socketId;
+          return { type: 'host_migrated', roomCode: code, newHostId: successor.socketId, room };
+        }
         this.rooms.delete(code);
         return { type: 'host_disconnected', roomCode: code, players: Array.from(room.players.keys()) };
       }

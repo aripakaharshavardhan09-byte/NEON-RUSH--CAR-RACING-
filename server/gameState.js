@@ -8,6 +8,7 @@ export class GameStateManager {
     this.io = io;
     this.roomManager = roomManager;
     this.tickInterval = null;
+    this.snapshotTick = 0;
     this.startTickLoop();
   }
 
@@ -19,6 +20,7 @@ export class GameStateManager {
   }
 
   tick() {
+    this.snapshotTick++;
     for (const room of this.roomManager.rooms.values()) {
       if (room.state === 'RACING' || room.state === 'COUNTDOWN' || room.state === 'COMPLETE') {
         // Broadcast player inputs to Host socket
@@ -36,6 +38,30 @@ export class GameStateManager {
           roomCode: room.code,
           inputs: playerInputs
         });
+
+        // Compact read-only snapshot for independent clients and spectators.
+        // The host remains compatible with the legacy expo renderer, while new
+        // clients can render every vehicle from the same room state.
+        if (this.snapshotTick % 2 === 0) {
+          this.io.to(room.code).emit('race:server_snapshot', {
+            roomCode: room.code,
+            serverTime: Date.now(),
+            state: room.state,
+            players: Array.from(room.players.values()).map((player) => ({
+              id: player.id,
+              slot: player.slot,
+              name: player.name,
+              connected: player.connected,
+              lap: player.lap,
+              checkpoint: player.checkpoint,
+              progress: player.progress,
+              position: player.position,
+              health: player.health,
+              finished: player.finished,
+              eliminated: player.eliminated
+            }))
+          });
+        }
       }
     }
   }

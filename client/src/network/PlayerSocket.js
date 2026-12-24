@@ -11,6 +11,7 @@ export class PlayerSocket {
     this.player = null;
     this.roomCode = null;
     this.connectionState = 'CONNECTING';
+    this.inputSequence = 0;
 
     this.socket = io({
       transports: ['websocket', 'polling'],
@@ -31,6 +32,7 @@ export class PlayerSocket {
     this.onRoomUpdated = null;
     this.onRoomClosed = null;
     this.onLiveState = null;
+    this.onServerSnapshot = null;
     this.onRoomReset = null;
 
     this.bindEvents();
@@ -146,6 +148,10 @@ export class PlayerSocket {
       if (this.onLiveState) this.onLiveState(data);
     });
 
+    this.socket.on('race:server_snapshot', (data) => {
+      if (this.onServerSnapshot) this.onServerSnapshot(data);
+    });
+
     // Room reset: keep player object and room code so they stay in paddock
     this.socket.on('room:reset', (data) => {
       this.setConnectionState('CONNECTED', 'Race reset by host');
@@ -224,6 +230,9 @@ export class PlayerSocket {
 
   sendInputs(inputs) {
     if (!this.player || !this.socket.connected) return;
-    this.socket.volatile.emit('player:input', inputs);
+    this.socket.volatile.emit('player:input', {
+      ...inputs,
+      sequence: this.inputSequence++
+    });
   }
 }

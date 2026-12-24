@@ -33,9 +33,11 @@ import {saveDriver, history} from './store.js';
 async function bootstrap() {
   const app = express();
   const server = http.createServer(app);
+  const publicOrigin = process.env.PUBLIC_ORIGIN || '*';
   const io = new Server(server, {
     maxHttpBufferSize: 65536,
     allowRequest: (req, done) => done(null, !origin || !req.headers.origin || req.headers.origin === origin),
+    cors: { origin: publicOrigin === '*' ? '*' : [publicOrigin] },
     pingInterval: 10000,
     pingTimeout: 5000
   });
@@ -45,6 +47,20 @@ async function bootstrap() {
   const lanIp = getLocalIpAddress();
 
   app.use(express.json());
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    next();
+  });
+
+  app.get('/healthz', (req, res) => {
+    res.json({ status: 'ok', service: 'neon-rush-arena', uptime: Math.round(process.uptime()) });
+  });
+
+  app.get('/readyz', (req, res) => {
+    res.json({ status: 'ready', rooms: roomManager.rooms.size, activeRaces: Array.from(roomManager.rooms.values()).filter((room) => room.state === 'RACING').length });
+  });
 
   // API endpoint for server & network info
   app.get('/api/info', async (req, res) => {
@@ -104,6 +120,11 @@ async function bootstrap() {
           (data.sessionId!==undefined && (typeof data.sessionId!=='string'||data.sessionId.length>100)))) return reject();
       next();
     });
+
+    const hostRoom = (roomCode) => roomManager.isHost(roomCode, socket.id)
+      ? roomManager.getRoom(roomCode)
+      : null;
+
     // HOST: Create a race room
     socket.on('host:create_room', async (options = {}, callback) => {
       const room = roomManager.createRoom(socket.id, options);
@@ -140,11 +161,16 @@ async function bootstrap() {
 
     // HOST: Stream real-time race telemetry to player controllers (speed, rank, HP, status, track)
     socket.on('host:sync_race_state', ({ roomCode, players, trackId }) => {
+      if (!hostRoom(roomCode)) return;
       socket.to(roomCode).volatile.emit('race:live_state', { players, trackId });
     });
 
     // HOST: Add simulated AI bot to official server roster
     socket.on('host:add_bot', ({ roomCode }, callback) => {
+      if (!hostRoom(roomCode)) {
+        if (typeof callback === 'function') callback({ success: false, error: 'Host authorization required.' });
+        return;
+      }
       const result = roomManager.addBot(roomCode);
       if (result) {
         io.to(result.room.hostId).emit('room:player_joined', {
@@ -160,18 +186,21 @@ async function bootstrap() {
 
     // HOST: Restart game with existing players
     socket.on('host:restart_game', ({ roomCode }, callback) => {
+      if (!hostRoom(roomCode)) return callback?.({ success: false, error: 'Host authorization required.' });
       gameStateManager.restartGame(roomCode);
       if (typeof callback === 'function') callback({ success: true });
     });
 
     // HOST: New Game (back to lobby)
     socket.on('host:new_game', ({ roomCode }, callback) => {
+      if (!hostRoom(roomCode)) return callback?.({ success: false, error: 'Host authorization required.' });
       gameStateManager.newGame(roomCode);
       if (typeof callback === 'function') callback({ success: true });
     });
 
     // HOST: Reset Room
     socket.on('host:reset_room', ({ roomCode }, callback) => {
+      if (!hostRoom(roomCode)) return callback?.({ success: false, error: 'Host authorization required.' });
       gameStateManager.resetRoom(roomCode);
       if (typeof callback === 'function') callback({ success: true });
     });
@@ -220,9 +249,9 @@ async function bootstrap() {
     });
 
     // PLAYER: Stream inputs (throttle, steer, brake, nitro, drift, horn, reset)
-    socket.on('player:input', (inputs) => {
+    socket.on('player:input', (inputs = {}) => {
       const updated = roomManager.updatePlayerInputs(socket.id, inputs);
-      if (updated && inputs.horn) {
+      if (updated && !updated.stale && inputs.horn) {
         // Broadcast horn sound trigger to host
         io.to(updated.room.hostId).emit('car:horn', {
           playerId: socket.id,
@@ -233,6 +262,7 @@ async function bootstrap() {
 
     // HOST: Start race countdown
     socket.on('host:start_countdown', ({ roomCode }, callback) => {
+      if (!hostRoom(roomCode)) return callback?.({ success: false, error: 'Host authorization required.' });
       const started = gameStateManager.startCountdown(roomCode);
       if (typeof callback === 'function') {
         callback({ success: started });
@@ -241,22 +271,25 @@ async function bootstrap() {
 
     // HOST: Update race progress (from 3D physics engine)
     socket.on('host:update_progress', ({ roomCode, playerId, lap, checkpoint, progress, health }) => {
+      if (!hostRoom(roomCode)) return;
       gameStateManager.updatePlayerProgress(roomCode, playerId, { lap, checkpoint, progress, health });
     });
 
     // HOST: Eliminate player due to critical damage
     socket.on('host:eliminate_player', ({ roomCode, playerId, reason }) => {
+      if (!hostRoom(roomCode)) return;
       gameStateManager.eliminatePlayer(roomCode, playerId, reason);
     });
 
     // HOST: Reset race back to lobby
     socket.on('host:reset_to_lobby', ({ roomCode }) => {
+      if (!hostRoom(roomCode)) return;
       gameStateManager.resetToLobby(roomCode);
     });
 
     // HOST: Toggle expo mode
     socket.on('host:toggle_expo', ({ roomCode, expoMode }) => {
-      const room = roomManager.getRoom(roomCode);
+      const room = hostRoom(roomCode);
       if (room) {
         room.expoMode = expoMode;
         io.to(roomCode).emit('room:updated', roomManager.getPublicRoomData(room));
@@ -265,6 +298,7 @@ async function bootstrap() {
 
     // HOST: Select circuit track (Grand Prix, Coastal, Alpha Racing)
     socket.on('host:select_track', ({ roomCode, trackId }, callback) => {
+      if (!hostRoom(roomCode)) return callback?.({ success: false, error: 'Host authorization required.' });
       const ok = roomManager.selectTrack(roomCode, trackId);
       if (ok) {
         const room = roomManager.getRoom(roomCode);
@@ -274,6 +308,16 @@ async function bootstrap() {
       if (typeof callback === 'function') {
         callback({ success: ok });
       }
+    });
+
+    // Read-only spectator subscription. Spectators never enter socketMap and
+    // therefore cannot submit player input or mutate room state.
+    socket.on('spectator:join_room', ({ roomCode }, callback) => {
+      const room = roomManager.getRoom(roomCode);
+      if (!room) return callback?.({ success: false, error: 'Room not found.' });
+      socket.join(room.code);
+      socket.data.spectatorRoom = room.code;
+      callback?.({ success: true, room: roomManager.getPublicRoomData(room) });
     });
 
     // Disconnect handling
@@ -288,6 +332,12 @@ async function bootstrap() {
         for (const playerId of res.players) {
           io.to(playerId).emit('room:closed', { reason: 'Host has closed the session.' });
         }
+      } else if (res.type === 'host_migrated') {
+        console.log(`[Host Migrated] Code: ${res.roomCode} -> ${res.newHostId}`);
+        io.to(res.room.code).emit('room:host_migrated', {
+          hostId: res.newHostId,
+          room: roomManager.getPublicRoomData(res.room)
+        });
       } else if (res.type === 'player_disconnected') {
         console.log(`[Player Left] ${res.player.name} from room ${res.room.code}`);
         io.to(res.room.hostId).emit('room:player_left', {
