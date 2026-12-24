@@ -1,0 +1,42 @@
+name: Build Free Android APK
+
+on:
+  push:
+    branches: [main, feature/v2-free-online-racing]
+    paths:
+      - "android/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android SDK Build-Tools 35 and Platform 35
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-35"
+          curl -fsSL "https://repo1.maven.org/maven2/org/eclipse/jdt/ecj/3.38.0/ecj-3.38.0.jar" -o /tmp/ecj.jar
+
+      - name: Build NeonRush.apk (Debug/Test Key)
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          export BT="$SDK_ROOT/build-tools/35.0.0"
+          export PLATFORM="$SDK_ROOT/platforms/android-35/android.jar"
+          export ECJ="/tmp/ecj.jar"
+          bash android/build.sh
+
+      - name: Upload installable APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeonRush-2.0-APK
+          path: android/NeonRush.apk
+          retention-days: 30

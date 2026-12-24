@@ -10,60 +10,71 @@ import * as THREE from 'three';
  * All buildings, grandstands, and props are placed strictly outside the 28m road corridor!
  */
 export class Environment {
-  constructor(scene, track, trackId = 'GRAND_PRIX') {
+  constructor(scene, track, trackId = 'GRAND_PRIX', options = {}) {
     this.scene = scene;
     this.track = track;
     this.trackId = trackId;
+    this.timeOfDay = options.timeOfDay || null;
+    this.weather = options.weather || 'CLEAR';
     this.group = new THREE.Group();
     this.spectatorArms = [];
     this.flags = [];
+    this.rainSystem = null;
 
     this.setupLighting();
     this.setupSky();
     this.buildGround();
     this.buildScenery();
+    if (this.weather === 'RAIN') this.buildRain();
 
     this.scene.add(this.group);
   }
 
-  setupLighting() {
-    if (this.trackId === 'COASTAL') {
-      // Warm Golden Hour Sunset
-      const ambientLight = new THREE.AmbientLight(0xffedd5, 1.2);
-      this.group.add(ambientLight);
+  effectiveLighting() {
+    if (this.timeOfDay) return this.timeOfDay;
+    if (this.trackId === 'COASTAL') return 'SUNSET';
+    if (this.trackId === 'ALPHA_RACING') return 'DUSK';
+    if (this.trackId === 'NIGHT_CHAMP') return 'NIGHT';
+    return 'DAY';
+  }
 
+  setupLighting() {
+    const mode = this.effectiveLighting();
+    if (mode === 'SUNSET') {
+      this.group.add(new THREE.AmbientLight(0xffedd5, 1.2));
       const hemiLight = new THREE.HemisphereLight(0xfb923c, 0x1e293b, 0.85);
       hemiLight.position.set(0, 150, 0);
       this.group.add(hemiLight);
-
       const sunLight = new THREE.DirectionalLight(0xff7722, 2.8);
       sunLight.position.set(-250, 120, -180);
       sunLight.castShadow = true;
       this.configureShadows(sunLight);
       this.group.add(sunLight);
-    } else if (this.trackId === 'ALPHA_RACING') {
-      // Championship Dusk / Night Stadium Floodlights
-      const ambientLight = new THREE.AmbientLight(0x38bdf8, 0.95);
-      this.group.add(ambientLight);
-
+    } else if (mode === 'NIGHT') {
+      this.group.add(new THREE.AmbientLight(0x475569, 0.85));
+      const hemiLight = new THREE.HemisphereLight(0x38bdf8, 0x020617, 0.8);
+      hemiLight.position.set(0, 150, 0);
+      this.group.add(hemiLight);
+      const moonLight = new THREE.DirectionalLight(0xe0f2fe, 1.9);
+      moonLight.position.set(160, 260, 140);
+      moonLight.castShadow = true;
+      this.configureShadows(moonLight);
+      this.group.add(moonLight);
+    } else if (mode === 'DUSK') {
+      this.group.add(new THREE.AmbientLight(0x38bdf8, 0.95));
       const hemiLight = new THREE.HemisphereLight(0x0284c7, 0x090d16, 0.9);
       hemiLight.position.set(0, 150, 0);
       this.group.add(hemiLight);
-
       const mainLight = new THREE.DirectionalLight(0xe0f2fe, 2.2);
       mainLight.position.set(160, 240, 120);
       mainLight.castShadow = true;
       this.configureShadows(mainLight);
       this.group.add(mainLight);
     } else {
-      // GRAND_PRIX: Crisp European Afternoon Sun
-      const ambientLight = new THREE.AmbientLight(0xffffff, 1.4);
-      this.group.add(ambientLight);
-
+      this.group.add(new THREE.AmbientLight(0xffffff, 1.4));
       const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x334155, 0.95);
       hemiLight.position.set(0, 150, 0);
       this.group.add(hemiLight);
-
       const sunLight = new THREE.DirectionalLight(0xfffaed, 2.4);
       sunLight.position.set(180, 260, 150);
       sunLight.castShadow = true;
@@ -93,27 +104,43 @@ export class Environment {
     const ctx = canvas.getContext('2d');
     const grad = ctx.createLinearGradient(0, 0, 0, 256);
 
-    if (this.trackId === 'COASTAL') {
+    const mode = this.effectiveLighting();
+    const isRain = this.weather === 'RAIN';
+    if (mode === 'SUNSET') {
       this.scene.background = new THREE.Color(0xfdba74);
-      this.scene.fog = new THREE.FogExp2(0xfb923c, 0.0007);
-      grad.addColorStop(0, '#7c2d12');    // Deep sunset violet-red
-      grad.addColorStop(0.35, '#c2410c'); // Warm amber
-      grad.addColorStop(0.7, '#ea580c');  // Vibrant orange horizon
-      grad.addColorStop(1.0, '#fed7aa');  // Glowing ocean haze
-    } else if (this.trackId === 'ALPHA_RACING') {
+      this.scene.fog = new THREE.FogExp2(0xfb923c, isRain ? 0.0014 : 0.0007);
+      grad.addColorStop(0, '#7c2d12');
+      grad.addColorStop(0.35, '#c2410c');
+      grad.addColorStop(0.7, '#ea580c');
+      grad.addColorStop(1.0, '#fed7aa');
+    } else if (mode === 'NIGHT') {
+      this.scene.background = new THREE.Color(0x030712);
+      this.scene.fog = new THREE.FogExp2(0x030712, isRain ? 0.0018 : 0.0011);
+      grad.addColorStop(0, '#000308');
+      grad.addColorStop(0.5, '#030712');
+      grad.addColorStop(0.85, '#0f172a');
+      grad.addColorStop(1.0, '#1e293b');
+    } else if (mode === 'DUSK') {
       this.scene.background = new THREE.Color(0x0a0f1d);
-      this.scene.fog = new THREE.FogExp2(0x0f172a, 0.0009);
-      grad.addColorStop(0, '#020617');    // Midnight zenith
-      grad.addColorStop(0.4, '#0f172a');  // Deep indigo
-      grad.addColorStop(0.75, '#1e293b'); // Neon haze
-      grad.addColorStop(1.0, '#0284c7');  // Cyan skyline glow
+      this.scene.fog = new THREE.FogExp2(0x0f172a, isRain ? 0.0016 : 0.0009);
+      grad.addColorStop(0, '#020617');
+      grad.addColorStop(0.4, '#0f172a');
+      grad.addColorStop(0.75, '#1e293b');
+      grad.addColorStop(1.0, '#0284c7');
+    } else if (this.trackId === 'DESERT') {
+      this.scene.background = new THREE.Color(0xfde68a);
+      this.scene.fog = new THREE.FogExp2(0xf59e0b, isRain ? 0.0014 : 0.00065);
+      grad.addColorStop(0, '#0284c7');
+      grad.addColorStop(0.45, '#7dd3fc');
+      grad.addColorStop(0.82, '#fde68a');
+      grad.addColorStop(1.0, '#fcd34d');
     } else {
-      this.scene.background = new THREE.Color(0x7ec0ee);
-      this.scene.fog = new THREE.FogExp2(0x9bd0f5, 0.0007);
-      grad.addColorStop(0, '#1d4ed8');    // Deep blue sky
-      grad.addColorStop(0.5, '#60a5fa');  // Daylight midtone
-      grad.addColorStop(0.85, '#bae6fd'); // Sunlit horizon
-      grad.addColorStop(1.0, '#e0f2fe');  // Soft atmospheric haze
+      this.scene.background = new THREE.Color(isRain ? 0x64748b : 0x7ec0ee);
+      this.scene.fog = new THREE.FogExp2(isRain ? 0x64748b : 0x9bd0f5, isRain ? 0.0018 : 0.0007);
+      grad.addColorStop(0, isRain ? '#334155' : '#1d4ed8');
+      grad.addColorStop(0.5, isRain ? '#475569' : '#60a5fa');
+      grad.addColorStop(0.85, isRain ? '#64748b' : '#bae6fd');
+      grad.addColorStop(1.0, isRain ? '#94a3b8' : '#e0f2fe');
     }
 
     ctx.fillStyle = grad;
@@ -149,15 +176,27 @@ export class Environment {
       ocean.position.set(380, -0.2, 0);
       ocean.receiveShadow = true;
       this.group.add(ocean);
-    } else if (this.trackId === 'ALPHA_RACING') {
+    } else if (this.trackId === 'ALPHA_RACING' || this.trackId === 'NIGHT_CHAMP') {
       groundMat = new THREE.MeshStandardMaterial({
-        color: 0x0f172a, // Dark futuristic paddock tarmac
+        color: 0x0f172a,
         roughness: 0.85,
         metalness: 0.15
       });
+    } else if (this.trackId === 'DESERT') {
+      groundMat = new THREE.MeshStandardMaterial({
+        color: 0xd97706,
+        roughness: 0.96,
+        metalness: 0.02
+      });
+    } else if (this.trackId === 'MOUNTAIN') {
+      groundMat = new THREE.MeshStandardMaterial({
+        color: 0x1e3a2f,
+        roughness: 0.96,
+        metalness: 0.02
+      });
     } else {
       groundMat = new THREE.MeshStandardMaterial({
-        color: 0x15803d, // Silverstone lush green infield grass
+        color: 0x15803d,
         roughness: 0.95,
         metalness: 0.02
       });
@@ -173,11 +212,82 @@ export class Environment {
   buildScenery() {
     if (this.trackId === 'COASTAL') {
       this.buildCoastalScenery();
-    } else if (this.trackId === 'ALPHA_RACING') {
+    } else if (this.trackId === 'ALPHA_RACING' || this.trackId === 'NIGHT_CHAMP') {
       this.buildAlphaStadiumScenery();
+    } else if (this.trackId === 'MOUNTAIN') {
+      this.buildMountainScenery();
+    } else if (this.trackId === 'DESERT') {
+      this.buildDesertScenery();
     } else {
       this.buildGrandPrixScenery();
     }
+  }
+
+  buildMountainScenery() {
+    const peakMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.92 });
+    const snowMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.7 });
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.95 });
+    const pineMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.9 });
+
+    const peaks = [
+      [-140, -180, 90, 110], [320, -140, 110, 140], [310, 180, 95, 125],
+      [-120, 210, 85, 100], [90, 320, 100, 130], [110, -370, 90, 120]
+    ];
+    peaks.forEach(([x, z, r, h]) => {
+      const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), peakMat);
+      m.position.set(x, h / 2 - 2, z);
+      this.group.add(m);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.36, h * 0.36, 7), snowMat);
+      cap.position.set(x, h * 0.82 - 2, z);
+      this.group.add(cap);
+    });
+
+    for (let i = 0; i < 65; i++) {
+      const angle = (i / 65) * Math.PI * 2;
+      const dist = 250 + (i % 5) * 28;
+      const x = 90 + Math.cos(angle) * dist;
+      const z = -40 + Math.sin(angle) * dist;
+      if (Math.abs(x) < 34 && z > -260 && z < 110) continue;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 6, 6), trunkMat);
+      trunk.position.set(x, 3, z);
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(4.2, 13, 6), pineMat);
+      crown.position.set(x, 10, z);
+      this.group.add(trunk, crown);
+    }
+    this.buildGrandPrixScenery();
+  }
+
+  buildDesertScenery() {
+    const mesaMat = new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.96 });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.94 });
+    const mesas = [
+      [-120, -100, 60, 42, 48], [340, -110, 75, 58, 65], [330, 140, 80, 46, 55],
+      [-115, 190, 58, 36, 50], [115, 330, 95, 54, 52], [110, -370, 88, 50, 46]
+    ];
+    mesas.forEach(([x, z, w, h, d]) => {
+      const mesa = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mesaMat);
+      mesa.position.set(x, h / 2 - 1, z);
+      mesa.rotation.y = (x + z) * 0.01;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, h * 0.25, d * 0.72), rockMat);
+      cap.position.set(x, h + h * 0.1 - 1, z);
+      this.group.add(mesa, cap);
+    });
+    this.buildGrandPrixScenery();
+  }
+
+  buildRain() {
+    const count = 900;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 420 + 90;
+      positions[i * 3 + 1] = Math.random() * 80;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 480 - 40;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({ color: 0xbae6fd, size: 0.75, transparent: true, opacity: 0.55 });
+    this.rainSystem = new THREE.Points(geo, mat);
+    this.group.add(this.rainSystem);
   }
 
   buildGrandPrixScenery() {
@@ -599,6 +709,16 @@ export class Environment {
           flag.rotation.y = Math.sin(time * flag.userData.speed + flag.userData.phase) * 0.28;
         }
       }
+    }
+    // Lightweight rain animation
+    if (this.rainSystem) {
+      const pos = this.rainSystem.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        let y = pos.getY(i) - 1.8;
+        if (y < 0) y = 80;
+        pos.setY(i, y);
+      }
+      pos.needsUpdate = true;
     }
   }
 

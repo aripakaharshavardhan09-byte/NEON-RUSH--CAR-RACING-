@@ -42,6 +42,7 @@ export class Car {
     this.type = config.type || 'COUPE';
     this.primaryColor = config.color || '#0f172a';
     this.secondaryColor = config.secondaryColor || '#00f0ff';
+    this.customization = config.customization || {};
     this.slot = config.slot || 0;
 
     this.group = new THREE.Group();
@@ -64,14 +65,18 @@ export class Car {
   buildRealisticVehicle() {
     const pColor = new THREE.Color(this.primaryColor);
     const sColor = new THREE.Color(this.secondaryColor);
+    const finish = this.customization.finish || 'metallic';
+    const isMatte = finish === 'matte';
+    const isGloss = finish === 'gloss';
 
-    // Premium Automotive Clearcoat Shader Materials
+    // Premium Automotive Clearcoat / Metallic / Matte Materials
     const bodyMat = new THREE.MeshPhysicalMaterial({
-      clearcoat: 1, clearcoatRoughness: .19,
+      clearcoat: isMatte ? 0.05 : 1.0,
+      clearcoatRoughness: isMatte ? 0.85 : (isGloss ? 0.08 : 0.19),
       color: pColor,
-      metalness: 0.48,
-      roughness: 0.14,
-      envMapIntensity: 1.2
+      metalness: isMatte ? 0.18 : (isGloss ? 0.35 : 0.65),
+      roughness: isMatte ? 0.72 : (isGloss ? 0.12 : 0.16),
+      envMapIntensity: isMatte ? 0.6 : 1.25
     });
 
     const accentMat = new THREE.MeshStandardMaterial({
@@ -82,8 +87,8 @@ export class Car {
 
     const matteBlackMat = new THREE.MeshStandardMaterial({
       color: 0x0f172a,
-      metalness: 0.35,
-      roughness: 0.75
+      metalness: this.customization.carbonDetails !== false ? 0.55 : 0.25,
+      roughness: this.customization.carbonDetails !== false ? 0.38 : 0.8
     });
 
     const glassMat = new THREE.MeshStandardMaterial({
@@ -91,7 +96,7 @@ export class Car {
       metalness: 0.98,
       roughness: 0.04,
       transparent: true,
-      opacity: 0.92
+      opacity: Math.max(0.35, Math.min(0.98, Number(this.customization.windowTint ?? 0.9)))
     });
 
     const chromeMat = new THREE.MeshStandardMaterial({
@@ -106,6 +111,64 @@ export class Car {
       this.buildSuv4x4(bodyMat, matteBlackMat, glassMat, chromeMat);
     } else {
       this.buildAerodynamicSportsCar(bodyMat, accentMat, matteBlackMat, glassMat, chromeMat);
+    }
+
+    // Optional contact shadow quad for grounded realism
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.75, 5.2),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.07;
+    this.group.add(shadow);
+
+    // Optional Neon Underglow
+    if (this.customization.underglowEnabled) {
+      const glowColor = new THREE.Color(this.customization.underglowColor || '#00f0ff');
+      const glow = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.5, 4.9),
+        new THREE.MeshBasicMaterial({ color: glowColor, transparent: true, opacity: 0.42, depthWrite: false })
+      );
+      glow.rotation.x = -Math.PI / 2;
+      glow.position.y = 0.085;
+      this.group.add(glow);
+    }
+
+    // Optional Racing Stripes
+    if (this.customization.stripes && this.type !== 'FORMULA') {
+      const stripeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(this.customization.stripeColor || '#ffffff') });
+      [-0.22, 0.22].forEach((sx) => {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 4.35), stripeMat);
+        stripe.position.set(sx, this.type === 'SUV' ? 1.31 : 0.69, 0);
+        this.group.add(stripe);
+      });
+    }
+
+    // Optional Custom Headlight Tint
+    if (this.customization.headlightColor && this.headlights.length > 0) {
+      const hlCol = new THREE.Color(this.customization.headlightColor);
+      this.headlights.forEach((h) => h.material.color.copy(hlCol));
+    }
+
+    // Optional Racing Number Door Decal
+    if (this.customization.raceNumber && typeof document !== 'undefined') {
+      const nc = document.createElement('canvas');
+      nc.width = 128; nc.height = 128;
+      const nctx = nc.getContext('2d');
+      nctx.fillStyle = '#ffffff';
+      nctx.beginPath(); nctx.arc(64, 64, 54, 0, Math.PI * 2); nctx.fill();
+      nctx.fillStyle = '#0f172a';
+      nctx.font = 'bold 58px sans-serif';
+      nctx.textAlign = 'center'; nctx.textBaseline = 'middle';
+      nctx.fillText(String(this.customization.raceNumber).slice(0, 3), 64, 68);
+      const nTex = new THREE.CanvasTexture(nc);
+      const decalMat = new THREE.MeshBasicMaterial({ map: nTex, transparent: true });
+      [-1.09, 1.09].forEach((dx) => {
+        const decal = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), decalMat);
+        decal.position.set(dx, this.type === 'SUV' ? 0.95 : 0.56, 0);
+        decal.rotation.y = dx > 0 ? Math.PI / 2 : -Math.PI / 2;
+        this.group.add(decal);
+      });
     }
 
     // Overhead Driver Initial Nameplate
@@ -347,23 +410,28 @@ export class Car {
       this.group.add(fin);
     }
 
-    // Rear Spoiler / Aerodynamic Wing
-    if (this.type !== 'HATCH') {
-      const wingPillarL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.48, 0.16), matteBlackMat);
-      wingPillarL.position.set(0.7, bodyHeight + 0.5, -bodyLength / 2 + 0.3);
-      const wingPillarR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.48, 0.16), matteBlackMat);
-      wingPillarR.position.set(-0.7, bodyHeight + 0.5, -bodyLength / 2 + 0.3);
+    // Rear Spoiler / Aerodynamic Wing (respects garage spoiler style)
+    const spoilerStyle = this.customization.spoiler || 'gt';
+    if (spoilerStyle !== 'none') {
+      if (this.type !== 'HATCH') {
+        const wingH = spoilerStyle === 'low' ? 0.28 : 0.48;
+        const wingPillarL = new THREE.Mesh(new THREE.BoxGeometry(0.06, wingH, 0.16), matteBlackMat);
+        wingPillarL.position.set(0.7, bodyHeight + wingH * 0.8, -bodyLength / 2 + 0.3);
+        const wingPillarR = new THREE.Mesh(new THREE.BoxGeometry(0.06, wingH, 0.16), matteBlackMat);
+        wingPillarR.position.set(-0.7, bodyHeight + wingH * 0.8, -bodyLength / 2 + 0.3);
 
-      const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(bodyWidth + 0.15, 0.06, 0.48), bodyMat);
-      wingBlade.position.set(0, bodyHeight + 0.78, -bodyLength / 2 + 0.25);
+        const wingBlade = new THREE.Mesh(
+          new THREE.BoxGeometry(bodyWidth + (spoilerStyle === 'low' ? -0.15 : 0.15), 0.06, spoilerStyle === 'carbon' ? 0.56 : 0.48),
+          spoilerStyle === 'carbon' ? matteBlackMat : bodyMat
+        );
+        wingBlade.position.set(0, bodyHeight + wingH + 0.24, -bodyLength / 2 + 0.25);
 
-      this.group.add(wingPillarL);
-      this.group.add(wingPillarR);
-      this.group.add(wingBlade);
-    } else {
-      const hatchWing = new THREE.Mesh(new THREE.BoxGeometry(bodyWidth * 0.82, 0.08, 0.55), matteBlackMat);
-      hatchWing.position.set(0, bodyHeight + cabinHeight * 1.35, cabinZ - cabinLength * 0.45);
-      this.group.add(hatchWing);
+        this.group.add(wingPillarL, wingPillarR, wingBlade);
+      } else {
+        const hatchWing = new THREE.Mesh(new THREE.BoxGeometry(bodyWidth * 0.82, 0.08, 0.55), matteBlackMat);
+        hatchWing.position.set(0, bodyHeight + cabinHeight * 1.35, cabinZ - cabinLength * 0.45);
+        this.group.add(hatchWing);
+      }
     }
 
     // Wheels
@@ -402,9 +470,12 @@ export class Car {
     const tire = new THREE.Mesh(tireGeo, new THREE.MeshStandardMaterial({ color: 0x14181f, roughness: 0.9 }));
     tire.castShadow = true;
 
-    // 5-Spoke Metallic Alloy Rim
+    // 5-Spoke Metallic Alloy Rim (respects custom rim color & wheel style)
     const rimGeo = new THREE.CylinderGeometry(radius * 0.72, radius * 0.72, tireWidth + 0.02, 10).rotateZ(Math.PI / 2);
-    const rim = new THREE.Mesh(rimGeo, new THREE.MeshStandardMaterial({ color: 0xd0d7de, metalness: 0.95, roughness: 0.12 }));
+    const defaultRimHex = this.customization.wheelStyle === 'bronze' ? 0xb45309
+      : (this.customization.wheelStyle === 'carbon' ? 0x1e293b : 0xd0d7de);
+    const rimColor = this.customization.rimColor ? new THREE.Color(this.customization.rimColor) : new THREE.Color(defaultRimHex);
+    const rim = new THREE.Mesh(rimGeo, new THREE.MeshStandardMaterial({ color: rimColor, metalness: 0.95, roughness: 0.12 }));
 
     // Ventilated Disc Rotor
     const discGeo = new THREE.CylinderGeometry(radius * 0.55, radius * 0.55, 0.04, 16).rotateZ(Math.PI / 2);
@@ -427,7 +498,9 @@ export class Car {
   }
 
   addExhausts(centerX, y, z, chromeMat) {
-    [-0.45, 0.45].forEach(x => {
+    const style = this.customization.exhaustStyle || 'dual';
+    const offsets = style === 'center' ? [0] : (style === 'quad' ? [-0.6, -0.35, 0.35, 0.6] : [-0.45, 0.45]);
+    offsets.forEach((x) => {
       const exhaust = new THREE.Mesh(
         new THREE.CylinderGeometry(0.1, 0.1, 0.3, 12).rotateX(Math.PI / 2),
         chromeMat
@@ -436,7 +509,6 @@ export class Car {
       this.group.add(exhaust);
       this.exhausts.push(exhaust);
 
-      // Nitro Flame Emitter mesh
       const flameGeo = new THREE.ConeGeometry(0.12, 0.65, 8).rotateX(-Math.PI / 2);
       const flameMat = new THREE.MeshBasicMaterial({
         color: 0x00f0ff,

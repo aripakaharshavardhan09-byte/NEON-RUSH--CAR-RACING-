@@ -119,25 +119,46 @@
             </div>
           </div>
 
-          <!-- TRACK SELECTION STRIP -->
+          <!-- TRACK SELECTION STRIP (6 ORIGINAL CIRCUITS) -->
           <div class="track-select-box">
-            <div class="card-tag">CHAMPIONSHIP CIRCUIT SELECTION</div>
-            <div class="track-cards-row">
+            <div class="card-tag">CHAMPIONSHIP CIRCUIT SELECTION — 6 TRACKS</div>
+            <div class="track-cards-row" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
               <button type="button" class="track-card active" data-track="GRAND_PRIX">
-                <span class="track-badge">INDIAN GP</span>
-                <span class="track-title">Indian Pro Circuit</span>
-                <span class="track-meta">3.8 KM • 14 TURNS • DAYLIGHT</span>
+                <span class="track-badge">PRO GP</span>
+                <span class="track-title">Grand Prix Circuit</span>
+                <span class="track-meta">3.8 KM • 14 TURNS • DAY</span>
               </button>
               <button type="button" class="track-card" data-track="COASTAL">
-                <span class="track-badge">SCENIC COAST</span>
-                <span class="track-title">Coastal Express</span>
+                <span class="track-badge">COASTAL</span>
+                <span class="track-title">Coastal Ocean Circuit</span>
                 <span class="track-meta">4.2 KM • 11 TURNS • SUNSET</span>
               </button>
               <button type="button" class="track-card" data-track="ALPHA_RACING">
-                <span class="track-badge">ALPHA PRO</span>
-                <span class="track-title">Alpha Arena</span>
-                <span class="track-meta">4.5 KM • 16 TURNS • DUSK ARENA</span>
+                <span class="track-badge">CITY PRO</span>
+                <span class="track-title">Futuristic City</span>
+                <span class="track-meta">4.5 KM • 16 TURNS • DUSK</span>
               </button>
+              <button type="button" class="track-card" data-track="MOUNTAIN">
+                <span class="track-badge">ALPINE</span>
+                <span class="track-title">Mountain Circuit</span>
+                <span class="track-meta">4.6 KM • 15 TURNS • DAY</span>
+              </button>
+              <button type="button" class="track-card" data-track="DESERT">
+                <span class="track-badge">DESERT</span>
+                <span class="track-title">Desert Speed Circuit</span>
+                <span class="track-meta">4.9 KM • 10 TURNS • DAY</span>
+              </button>
+              <button type="button" class="track-card" data-track="NIGHT_CHAMP">
+                <span class="track-badge">FINALS</span>
+                <span class="track-title">Night Championship</span>
+                <span class="track-meta">4.4 KM • 14 TURNS • NIGHT</span>
+              </button>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; font-size:12px;">
+              <a href="/race" class="btn-secondary" style="text-decoration:none;">🎮 3D Racer</a>
+              <a href="/spectator" id="link-spectator" class="btn-secondary" style="text-decoration:none;">📺 Spectator</a>
+              <a href="/garage" class="btn-secondary" style="text-decoration:none;">🎨 Garage</a>
+              <a href="/admin" class="btn-secondary" style="text-decoration:none;">🛡️ Admin</a>
             </div>
           </div>
 
@@ -167,7 +188,7 @@
             </div>
             <div style="display: flex; gap: 6px; align-items: center;">
               <button id="btn-cam-mode" class="cam-toggle-btn" title="Toggle Camera Focus (C)">🎥 CHASE P1</button>
-              <button id="btn-reset-game-top" class="cam-toggle-btn" style="background: rgba(239, 68, 68, 0.25); border-color: rgba(239, 68, 68, 0.6); color: #fca5a5;" title="Reset game and return to lobby without reload">🔄 RESET</button>
+              <button id="btn-reset-game-hud" class="cam-toggle-btn" style="background: rgba(239, 68, 68, 0.25); border-color: rgba(239, 68, 68, 0.6); color: #fca5a5;" title="Reset game and return to lobby without reload">🔄 RESET</button>
             </div>
           </div>
           

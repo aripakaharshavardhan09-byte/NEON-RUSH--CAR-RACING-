@@ -10,7 +10,11 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'client/index.html'),
-        player: resolve(__dirname, 'client/player.html')
+        player: resolve(__dirname, 'client/player.html'),
+        race: resolve(__dirname, 'client/race.html'),
+        spectator: resolve(__dirname, 'client/spectator.html'),
+        garage: resolve(__dirname, 'client/garage.html'),
+        admin: resolve(__dirname, 'client/admin.html')
       }
     }
   },

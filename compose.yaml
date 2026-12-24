@@ -1,14 +1,23 @@
+# NEON RUSH ARENA 2.0 — 100% Free Self-Hosted Stack (Oracle Cloud Always Free / Free VPS)
 services:
   arena:
     build: .
     restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
     environment:
+      NODE_ENV: production
       PUBLIC_ORIGIN: https://${ARENA_DOMAIN:?Set ARENA_DOMAIN in .env}
+      DB_PATH: /data/arena.sqlite
     volumes:
       - races:/data
+
   web:
     image: caddy:2-alpine
     restart: unless-stopped
+    depends_on:
+      - arena
     environment:
       ARENA_DOMAIN: ${ARENA_DOMAIN}
     ports:
@@ -17,6 +26,31 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - certs:/data
+
+  # Optional free self-hosted PostgreSQL 16: enable with `docker compose --profile postgres up -d`
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: neonrush
+      POSTGRES_USER: neonrush
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-in-env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+
+  # Optional free self-hosted Redis 7: enable with `docker compose --profile redis up -d`
+  redis:
+    image: redis:7-alpine
+    profiles: ["redis"]
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+
 volumes:
   races:
   certs:
+  pgdata:
+  redisdata:

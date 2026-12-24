@@ -47,10 +47,12 @@ async function initHost() {
     }
   } else if (roomRes.success) {
     ui.setRoomInfo(roomRes);
+    const specLink = document.getElementById('link-spectator');
+    if (specLink && roomRes.roomCode) specLink.href = `/spectator?room=${roomRes.roomCode}`;
     if (roomRes.trackId) {
       ui.setActiveTrack(roomRes.trackId);
       game.changeTrack(roomRes.trackId);
-      minimap.track = game.track;
+      minimap.setTrack(game.track);
     }
   }
 
@@ -161,8 +163,8 @@ async function initHost() {
   ui.onTrackSelected = (trackId) => {
     game.changeTrack(trackId);
     socket.selectTrack(trackId);
-    minimap.track = game.track;
-    ui.showNotification('CIRCUIT', `TRACK: ${trackId.replace('_', ' ')}`);
+    minimap.setTrack(game.track);
+    ui.showNotification('CIRCUIT', `TRACK: ${trackId.replaceAll('_', ' ')}`);
   };
 
   // 6. Camera Spectator & Chase Mode Selection
@@ -206,8 +208,8 @@ async function initHost() {
   socket.onRoomUpdated = (room) => {
     if (room.trackId && room.trackId !== ui.activeTrackId) {
       ui.setActiveTrack(room.trackId);
-      game.changeTrack(room.trackId);
-      minimap.track = game.track;
+      game.changeTrack(room.trackId, { weather: room.weather, timeOfDay: room.timeOfDay });
+      minimap.setTrack(game.track);
     }
     if (room.players) {
       ui.updatePlayerRoster(room.players);

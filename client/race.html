@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#040914">
+  <title>NEON RUSH ARENA 2.0 — Independent 3D Racer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/arena-ui.css">
+  <style>
+    #race-lobby { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 68px 16px 20px; overflow-y: auto; }
+    .lobby-shell { width: 100%; max-width: 960px; }
+    .public-room { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; background: rgba(6, 14, 28, 0.85); gap: 8px; flex-wrap: wrap; }
+    #hud { position: fixed; inset: 0; z-index: 15; pointer-events: none; padding: env(safe-area-inset-top, 12px) env(safe-area-inset-right, 12px) env(safe-area-inset-bottom, 12px) env(safe-area-inset-left, 12px); }
+    .hud-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 10px 12px; }
+    .hud-pill { background: rgba(4, 9, 20, 0.82); border: 1px solid var(--border); border-radius: 12px; padding: 6px 12px; font-weight: 700; backdrop-filter: blur(8px); }
+    .hud-bottom { position: fixed; left: 12px; right: 12px; bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; }
+    .speed-box { background: rgba(4, 9, 20, 0.85); border: 1px solid var(--cyan); border-radius: 14px; padding: 10px 18px; text-align: center; min-width: 145px; }
+    .speed-val { font-family: 'Orbitron', sans-serif; font-size: 36px; line-height: 1; color: var(--cyan); }
+    .touch-controls { position: fixed; bottom: 16px; left: 12px; right: 12px; display: none; justify-content: space-between; align-items: flex-end; z-index: 25; pointer-events: none; }
+    .touch-group { display: flex; gap: 10px; pointer-events: auto; }
+    .t-btn { width: 64px; height: 64px; border-radius: 50%; border: 2px solid var(--cyan); background: rgba(6, 15, 30, 0.72); color: #fff; font-weight: 800; font-size: 13px; touch-action: none; user-select: none; }
+    .t-btn.gas { background: rgba(34, 197, 94, 0.35); border-color: #22c55e; height: 78px; width: 72px; border-radius: 16px; }
+    .t-btn.brake { background: rgba(239, 68, 68, 0.35); border-color: #ef4444; height: 68px; width: 62px; border-radius: 14px; }
+    .t-btn.nitro { background: rgba(0, 240, 255, 0.25); border-color: var(--cyan); width: 58px; height: 58px; }
+    .wrong-way { position: fixed; top: 82px; left: 50%; transform: translateX(-50%); background: rgba(220, 38, 38, 0.92); color: #fff; padding: 8px 20px; border-radius: 999px; font-weight: 800; letter-spacing: 0.08em; z-index: 30; }
+    .countdown { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-family: 'Orbitron', sans-serif; font-size: 110px; color: var(--cyan); text-shadow: 0 0 32px rgba(0, 240, 255, 0.8); z-index: 35; pointer-events: none; }
+    #results-overlay { position: fixed; inset: 0; z-index: 45; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(2, 6, 16, 0.82); backdrop-filter: blur(8px); }
+    @media (hover: none) and (pointer: coarse) { .touch-controls { display: flex; } .hud-bottom { bottom: 96px; } }
+  </style>
+</head>
+<body>
+  <canvas id="race-canvas" class="full-canvas"></canvas>
+
+  <header class="topbar" id="race-topbar">
+    <div class="brand">
+      <span>🏎️</span>
+      <span>NEON RUSH <span class="accent">2.0</span></span>
+      <span class="badge">3D ONLINE RACER</span>
+    </div>
+    <nav class="nav-links">
+      <a href="/">Host</a>
+      <a href="/garage">Garage</a>
+      <a href="/spectator">Spectator</a>
+      <a href="/player">Pad Mode</a>
+      <a href="/admin">Admin</a>
+    </nav>
+  </header>
+
+  <main id="race-lobby">
+    <div class="lobby-shell grid-2">
+      <div class="card">
+        <h2 style="font-size:18px; margin-bottom:10px;">JOIN OR CREATE ONLINE RACE</h2>
+        <div class="field">
+          <label for="r-name">Driver Name</label>
+          <input id="r-name" maxlength="14" placeholder="ApexDriver" value="">
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="r-car">Vehicle</label>
+            <select id="r-car"></select>
+          </div>
+          <div class="field">
+            <label for="r-graphics">Graphics Preset</label>
+            <select id="r-graphics">
+              <option value="auto">Auto</option>
+              <option value="low">Low (Mobile)</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="r-code">Room Code</label>
+            <input id="r-code" maxlength="6" placeholder="ABC123" style="text-transform:uppercase;">
+          </div>
+          <div class="field">
+            <label for="r-pass">Room Password (Optional)</label>
+            <input id="r-pass" type="password" maxlength="32" placeholder="Leave blank if public">
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">
+          <button class="btn btn-primary" id="btn-join-online">Join Room</button>
+          <button class="btn btn-success" id="btn-quick-solo">Host Solo / AI Race</button>
+        </div>
+        <div id="race-status-msg" style="margin-top:10px; font-size:13px; color:var(--cyan);"></div>
+        <hr style="border:none; border-top:1px solid var(--border); margin:14px 0;">
+        <h3 style="font-size:13px; margin-bottom:8px; color:var(--muted);">SOLO / HOST ROOM OPTIONS</h3>
+        <div class="grid-2">
+          <div class="field">
+            <label for="r-track">Track</label>
+            <select id="r-track"></select>
+          </div>
+          <div class="field">
+            <label for="r-laps">Laps</label>
+            <select id="r-laps"><option value="1">1 Lap</option><option value="2">2 Laps</option><option value="3">3 Laps</option></select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="r-weather">Weather</label>
+            <select id="r-weather"><option value="CLEAR">Clear</option><option value="RAIN">Rain</option></select>
+          </div>
+          <div class="field">
+            <label for="r-assist">Racing Mode</label>
+            <select id="r-assist"><option value="pro">Professional (Manual)</option><option value="assisted">Assisted (Lane Guide)</option></select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h2 style="font-size:16px;">PUBLIC MATCHMAKING</h2>
+          <button class="btn" id="btn-refresh-rooms">Refresh</button>
+        </div>
+        <div id="public-rooms-list" style="max-height:260px; overflow-y:auto;"></div>
+        <hr style="border:none; border-top:1px solid var(--border); margin:14px 0;">
+        <div id="room-wait-panel" class="hidden">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <div>
+              <span style="font-size:12px; color:var(--muted);">ROOM</span>
+              <div id="wait-code" class="display" style="font-size:22px; color:var(--cyan);">----</div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn" id="btn-wait-bot">+ Add AI</button>
+              <button class="btn btn-primary" id="btn-wait-start">Start Race</button>
+            </div>
+          </div>
+          <div id="wait-players" style="font-size:13px;"></div>
+        </div>
+        <div style="margin-top:12px; font-size:12px; color:var(--muted); line-height:1.5;">
+          <b>Desktop:</b> W/S or ↑/↓ Gas &amp; Brake • A/D or ←/→ Steer • Space Nitro • Shift Drift • R Reset • C Camera<br>
+          <b>Gamepad:</b> Standard browser Xbox/PlayStation controllers supported automatically.
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div class="hud-pill">POS <span id="h-pos" class="accent">1</span>/<span id="h-total">1</span></div>
+        <div class="hud-pill">LAP <span id="h-lap">1/1</span></div>
+        <div class="hud-pill">TIME <span id="h-time">00:00.0</span></div>
+        <div class="hud-pill">HP <span id="h-hp" style="color:var(--green);">100%</span></div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; pointer-events:auto;">
+        <div class="hud-pill">PING <span id="h-ping">--ms</span></div>
+        <div class="hud-pill">FPS <span id="h-fps">--</span></div>
+        <button class="btn" id="btn-h-cam" style="padding:5px 10px;">Cam</button>
+        <button class="btn" id="btn-h-reset" style="padding:5px 10px;">Reset</button>
+        <button class="btn btn-danger" id="btn-h-leave" style="padding:5px 10px;">Leave</button>
+      </div>
+    </div>
+
+    <div id="wrong-way-banner" class="wrong-way hidden">⚠ WRONG WAY</div>
+    <div id="countdown-el" class="countdown hidden">3</div>
+
+    <div class="hud-bottom">
+      <div class="card" style="padding:8px;">
+        <canvas id="race-minimap" width="136" height="136"></canvas>
+      </div>
+      <div class="speed-box">
+        <div class="speed-val" id="h-speed">0</div>
+        <div style="font-size:11px; color:var(--muted); font-weight:700;">KM/H • GEAR <span id="h-gear" style="color:#fff;">1</span> • <span id="h-rpm">950</span> RPM</div>
+        <div class="stat-track" style="margin-top:6px;"><div id="h-nitro-bar" class="stat-fill" style="width:100%;"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="touch-controls" id="touch-controls">
+    <div class="touch-group">
+      <button class="t-btn" id="tc-left">◀</button>
+      <button class="t-btn" id="tc-right">▶</button>
+      <button class="t-btn" id="tc-drift" style="font-size:11px; width:52px; height:52px;">DRIFT</button>
+    </div>
+    <div class="touch-group">
+      <button class="t-btn nitro" id="tc-nitro">N2O</button>
+      <button class="t-btn brake" id="tc-brake">BRK</button>
+      <button class="t-btn gas" id="tc-gas">GAS</button>
+    </div>
+  </div>
+
+  <div id="results-overlay" class="hidden">
+    <div class="card" style="max-width:680px; width:100%;">
+      <h2 class="accent" style="margin-bottom:10px;">RACE RESULTS</h2>
+      <div class="table-wrap">
+        <table class="arena-table">
+          <thead><tr><th>POS</th><th>DRIVER</th><th>STATUS</th><th>TIME</th></tr></thead>
+          <tbody id="results-body"></tbody>
+        </table>
+      </div>
+      <div style="display:flex; gap:10px; margin-top:14px; justify-content:flex-end;">
+        <button class="btn" id="btn-res-lobby">Return to Lobby</button>
+        <button class="btn btn-primary" id="btn-res-rematch">Race Again</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/race.js"></script>
+</body>
+</html>

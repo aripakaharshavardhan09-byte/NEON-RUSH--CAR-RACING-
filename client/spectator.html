@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NEON RUSH ARENA 2.0 — Live Spectator Broadcast</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/arena-ui.css">
+  <style>
+    .spec-overlay { position: fixed; inset: 0; z-index: 15; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 14px 18px; }
+    .spec-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .broadcast-bug { display: flex; align-items: center; gap: 10px; background: rgba(4, 9, 20, 0.84); border: 1px solid var(--border); padding: 8px 14px; border-radius: 12px; backdrop-filter: blur(10px); }
+    .live-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); box-shadow: 0 0 10px var(--red); animation: pulse 1.2s infinite; }
+    @keyframes pulse { 50% { opacity: 0.35; } }
+    .tower { width: 265px; background: rgba(4, 9, 20, 0.82); border: 1px solid var(--border); border-radius: 12px; padding: 10px; backdrop-filter: blur(10px); pointer-events: auto; }
+    .tower-row { display: grid; grid-template-columns: 28px 12px 1fr auto; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 7px; font-size: 13px; font-weight: 700; cursor: pointer; }
+    .tower-row:hover { background: rgba(56, 189, 248, 0.14); }
+    .tower-row.active { background: rgba(0, 240, 255, 0.18); border: 1px solid rgba(0, 240, 255, 0.5); }
+    .spec-bottom { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+    .spec-controls { display: flex; gap: 8px; flex-wrap: wrap; pointer-events: auto; }
+    .join-panel { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(2, 6, 16, 0.72); backdrop-filter: blur(10px); }
+    .qr-box { background: rgba(4, 9, 20, 0.86); border: 1px solid var(--border); border-radius: 12px; padding: 8px; text-align: center; pointer-events: auto; }
+    .qr-box img { width: 92px; height: 92px; border-radius: 6px; display: block; margin: 0 auto 4px; }
+    .podium-banner { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 25; max-width: 640px; width: 92%; }
+  </style>
+</head>
+<body>
+  <canvas id="spec-canvas" class="full-canvas"></canvas>
+
+  <div id="spec-join" class="join-panel">
+    <div class="card" style="max-width:440px; width:100%;">
+      <h1 style="font-size:20px; margin-bottom:6px;">NEON RUSH <span class="accent">BROADCAST</span></h1>
+      <p style="font-size:13px; color:var(--muted); margin-bottom:14px;">16:9 OBS-compatible live spectator director for expos, projectors, and tournaments. Zero control authority over race state.</p>
+      <div class="field">
+        <label for="s-code">Room Code</label>
+        <input id="s-code" maxlength="6" placeholder="ABC123" style="text-transform:uppercase;">
+      </div>
+      <div class="field">
+        <label for="s-sponsor">Event / College / Sponsor Banner (Optional)</label>
+        <input id="s-sponsor" maxlength="48" placeholder="TECH EXPO 2026">
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-primary" id="btn-spec-watch">Enter Broadcast</button>
+        <button class="btn" id="btn-spec-list">Find Live Room</button>
+        <a href="/" class="btn">Back</a>
+      </div>
+      <div id="spec-rooms" style="margin-top:10px; font-size:13px;"></div>
+      <div id="spec-err" style="margin-top:8px; color:#fca5a5; font-size:13px;"></div>
+    </div>
+  </div>
+
+  <div id="spec-overlay" class="spec-overlay hidden">
+    <div class="spec-top">
+      <div>
+        <div class="broadcast-bug">
+          <span class="live-dot"></span>
+          <span class="display" style="font-size:14px;">LIVE</span>
+          <span id="s-track-label" style="color:var(--cyan); font-weight:700;">GRAND PRIX</span>
+          <span class="pill" id="s-state-pill">LOBBY</span>
+          <span id="s-timer" style="font-family:Orbitron,sans-serif; font-size:14px;">00:00.0</span>
+          <span id="s-sponsor-tag" class="pill gold hidden"></span>
+        </div>
+        <div style="margin-top:8px; display:flex; gap:8px;">
+          <div class="tower" style="width:auto; padding:6px 12px; font-size:12px;">CAM: <b id="s-cam-label" class="accent">AUTO DIRECTOR</b></div>
+          <div class="tower" style="width:auto; padding:6px 12px; font-size:12px;">ROOM: <b id="s-room-label">----</b></div>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:10px; align-items:flex-start;">
+        <div class="tower">
+          <div style="font-size:11px; color:var(--muted); font-weight:700; margin-bottom:6px; display:flex; justify-content:space-between;">
+            <span>LIVE STANDINGS</span><span id="s-lap-info">LAP 1/1</span>
+          </div>
+          <div id="s-standings"></div>
+        </div>
+        <div class="qr-box hidden" id="s-qr-box">
+          <img id="s-qr-img" alt="Join QR">
+          <div style="font-size:10px; color:var(--cyan); font-weight:700;">SCAN TO RACE</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="spec-bottom">
+      <div class="card" style="padding:8px; pointer-events:auto;">
+        <canvas id="spec-minimap" width="144" height="144"></canvas>
+      </div>
+      <div class="spec-controls">
+        <button class="btn btn-primary" data-cam="AUTO">Auto Director</button>
+        <button class="btn" data-cam="CHASE">Leader Chase</button>
+        <button class="btn" data-cam="PACK">Pack Overview</button>
+        <button class="btn" data-cam="AERIAL">Aerial Orbit</button>
+        <button class="btn" id="btn-s-qr">Toggle QR</button>
+        <button class="btn" id="btn-s-full">Fullscreen</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="spec-podium" class="podium-banner card hidden">
+    <h2 class="accent" style="text-align:center; margin-bottom:10px;">🏆 PODIUM CLASSIFICATION</h2>
+    <div id="spec-podium-list"></div>
+  </div>
+
+  <script type="module" src="/src/spectator.js"></script>
+</body>
+</html>

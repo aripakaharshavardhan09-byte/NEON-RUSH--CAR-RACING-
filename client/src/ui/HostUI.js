@@ -58,6 +58,7 @@ export class HostUI {
     this.btnResetRoom = document.getElementById('btn-reset-room');
     this.btnResetGameLobby = document.getElementById('btn-reset-game-lobby');
     this.btnResetGameTop = document.getElementById('btn-reset-game-top');
+    this.btnResetGameHud = document.getElementById('btn-reset-game-hud');
 
     // Public URL elements
     this.inputPublicUrl = document.getElementById('input-public-url');
@@ -120,6 +121,9 @@ export class HostUI {
     if (this.btnResetGameTop) {
       this.btnResetGameTop.addEventListener('click', handleReset);
     }
+    if (this.btnResetGameHud) {
+      this.btnResetGameHud.addEventListener('click', handleReset);
+    }
 
     if (this.btnUpdatePublicUrl && this.inputPublicUrl) {
       this.btnUpdatePublicUrl.addEventListener('click', () => {
@@ -157,9 +161,12 @@ export class HostUI {
 
     if (this.hudTrackName) {
       const names = {
-        'GRAND_PRIX': 'INDIAN PRO CHAMPIONSHIP',
-        'COASTAL': 'COASTAL EXPRESS',
-        'ALPHA_RACING': 'ALPHA ARENA'
+        'GRAND_PRIX': 'PROFESSIONAL GRAND PRIX',
+        'COASTAL': 'COASTAL OCEAN CIRCUIT',
+        'ALPHA_RACING': 'FUTURISTIC CITY CIRCUIT',
+        'MOUNTAIN': 'MOUNTAIN RACING CIRCUIT',
+        'DESERT': 'DESERT SPEED CIRCUIT',
+        'NIGHT_CHAMP': 'NIGHT CHAMPIONSHIP'
       };
       this.hudTrackName.textContent = names[trackId] || 'CHAMPIONSHIP CIRCUIT';
     }

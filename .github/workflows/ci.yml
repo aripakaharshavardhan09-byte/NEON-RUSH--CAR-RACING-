@@ -1,0 +1,21 @@
+name: NEON RUSH ARENA 2.0 CI (Free)
+
+on:
+  push:
+    branches: [main, feature/v2-free-online-racing]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node --test test/authoritative_race.test.js test/tracks_and_vehicles.test.js
+      - run: node test/lanes.js
+      - run: node test/api_auth_social.test.js

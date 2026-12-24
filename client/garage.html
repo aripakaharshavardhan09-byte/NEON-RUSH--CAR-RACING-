@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NEON RUSH ARENA 2.0 — 3D Garage & Account</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/arena-ui.css">
+  <style>
+    .garage-layout { position: fixed; inset: 54px 0 0 0; z-index: 10; display: grid; grid-template-columns: 1fr 370px; gap: 14px; padding: 14px; pointer-events: none; }
+    .garage-sidebar { pointer-events: auto; overflow-y: auto; max-height: calc(100vh - 82px); display: flex; flex-direction: column; gap: 12px; }
+    .garage-bottom { position: fixed; left: 16px; bottom: 16px; z-index: 15; display: flex; gap: 8px; flex-wrap: wrap; max-width: calc(100vw - 410px); }
+    .car-chip { padding: 7px 11px; border-radius: 9px; border: 1px solid var(--border); background: rgba(6, 14, 28, 0.85); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .car-chip.active { border-color: var(--cyan); color: var(--cyan); background: rgba(0, 240, 255, 0.14); }
+    .color-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; margin-bottom: 8px; }
+    .color-row input[type="color"] { width: 48px; height: 28px; border: 1px solid var(--border); border-radius: 6px; background: transparent; cursor: pointer; }
+    @media (max-width: 900px) {
+      .garage-layout { grid-template-columns: 1fr; overflow-y: auto; }
+      .garage-bottom { position: static; max-width: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="garage-canvas" class="full-canvas"></canvas>
+
+  <header class="topbar">
+    <div class="brand">
+      <span>🎨</span>
+      <span>NEON RUSH <span class="accent">GARAGE</span></span>
+      <span class="badge">8 VEHICLES • PBR</span>
+    </div>
+    <nav class="nav-links">
+      <a href="/">Host</a>
+      <a href="/race">3D Racer</a>
+      <a href="/player">Pad</a>
+      <a href="/spectator">Spectator</a>
+      <button class="btn btn-primary" id="btn-auth-toggle">Account</button>
+    </nav>
+  </header>
+
+  <div class="garage-bottom" id="car-picker"></div>
+
+  <div class="garage-layout">
+    <div style="display:flex; flex-direction:column; justify-content:flex-start;">
+      <div class="card" style="max-width:340px; pointer-events:auto;">
+        <div id="g-car-type" class="pill">SUPERCAR</div>
+        <h2 id="g-car-name" style="font-size:19px; margin:6px 0 4px;">Apex Supercar GT</h2>
+        <p id="g-car-desc" style="font-size:12px; color:var(--muted); margin-bottom:10px;"></p>
+        <div id="g-stats"></div>
+      </div>
+    </div>
+
+    <aside class="garage-sidebar">
+      <div class="card">
+        <h3 style="font-size:14px; margin-bottom:10px;">APPEARANCE</h3>
+        <div class="color-row"><span>Primary Paint</span><input type="color" id="g-color" value="#dc2626"></div>
+        <div class="color-row"><span>Secondary Accent</span><input type="color" id="g-secondary" value="#450a0a"></div>
+        <div class="color-row"><span>Rim Color</span><input type="color" id="g-rim-color" value="#d0d7de"></div>
+        <div class="color-row"><span>Stripe Color</span><input type="color" id="g-stripe-color" value="#ffffff"></div>
+        <div class="color-row"><span>Headlights</span><input type="color" id="g-headlight" value="#ffffff"></div>
+        <div class="color-row"><span>Neon Underglow</span><input type="color" id="g-underglow-color" value="#00f0ff"></div>
+
+        <div class="grid-2">
+          <div class="field"><label>Finish</label><select id="g-finish"><option value="metallic">Metallic</option><option value="gloss">Gloss</option><option value="matte">Matte</option></select></div>
+          <div class="field"><label>Wheels</label><select id="g-wheel-style"><option value="alloy">Alloy</option><option value="bronze">Bronze</option><option value="carbon">Carbon</option><option value="chrome">Chrome</option></select></div>
+          <div class="field"><label>Spoiler</label><select id="g-spoiler"><option value="gt">GT Wing</option><option value="carbon">Carbon Wing</option><option value="low">Low Lip</option><option value="none">None</option></select></div>
+          <div class="field"><label>Exhaust</label><select id="g-exhaust"><option value="dual">Dual</option><option value="quad">Quad</option><option value="center">Center</option></select></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Race #</label><input id="g-number" maxlength="3" placeholder="07"></div>
+          <div class="field"><label>Window Tint</label><input id="g-tint" type="range" min="0.4" max="0.96" step="0.04" value="0.88"></div>
+        </div>
+        <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:13px; margin:6px 0 10px;">
+          <label><input type="checkbox" id="g-stripes"> Racing Stripes</label>
+          <label><input type="checkbox" id="g-underglow"> Underglow</label>
+          <label><input type="checkbox" id="g-carbon" checked> Carbon Trim</label>
+        </div>
+
+        <h3 style="font-size:14px; margin:10px 0 6px;">PERFORMANCE UPGRADES <span id="g-points" class="pill">0 / 12 PTS</span></h3>
+        <div class="field"><label>Engine (<span id="lbl-eng">0</span>)</label><input type="range" id="u-engine" min="0" max="5" value="0"></div>
+        <div class="field"><label>Tires / Grip (<span id="lbl-tir">0</span>)</label><input type="range" id="u-tires" min="0" max="5" value="0"></div>
+        <div class="field"><label>Brakes (<span id="lbl-brk">0</span>)</label><input type="range" id="u-brakes" min="0" max="5" value="0"></div>
+        <div class="field"><label>Nitro (<span id="lbl-nit">0</span>)</label><input type="range" id="u-nitro" min="0" max="5" value="0"></div>
+
+        <div style="display:flex; gap:8px; margin-top:10px;">
+          <button class="btn btn-primary" id="btn-save-build" style="flex:1;">Save Build</button>
+          <button class="btn" id="btn-reset-build">Factory</button>
+        </div>
+        <div id="g-save-msg" style="margin-top:8px; font-size:12px; color:var(--cyan);"></div>
+      </div>
+
+      <div class="card" id="auth-card">
+        <h3 style="font-size:14px; margin-bottom:8px;">PLAYER ACCOUNT &amp; SYNC</h3>
+        <div id="auth-guest-view">
+          <div class="field"><label>Username (register)</label><input id="a-user" placeholder="SpeedRacer"></div>
+          <div class="field"><label>Email</label><input id="a-email" type="email" placeholder="you@example.com"></div>
+          <div class="field"><label>Password (8+ chars)</label><input id="a-pass" type="password"></div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-primary" id="btn-login">Sign In</button>
+            <button class="btn" id="btn-register">Register</button>
+          </div>
+        </div>
+        <div id="auth-user-view" class="hidden">
+          <div style="font-size:14px; font-weight:700;" id="u-summary"></div>
+          <div style="font-size:12px; color:var(--muted); margin:6px 0;" id="u-stats"></div>
+          <div class="field"><label>Add Friend (Username or Tag)</label><input id="f-target" placeholder="NR-XXXXXX"></div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+            <button class="btn" id="btn-add-friend">Send Request</button>
+            <button class="btn" id="btn-export-data">Export Data</button>
+            <button class="btn" id="btn-logout">Logout</button>
+            <button class="btn btn-danger" id="btn-delete-acct">Delete Account</button>
+          </div>
+          <div id="u-friends" style="font-size:12px;"></div>
+        </div>
+        <div id="a-msg" style="margin-top:8px; font-size:12px; color:var(--cyan);"></div>
+      </div>
+
+      <div class="card">
+        <h3 style="font-size:14px; margin-bottom:8px;">GLOBAL LEADERBOARD</h3>
+        <div id="g-leaderboard" style="font-size:12px;"></div>
+      </div>
+    </aside>
+  </div>
+
+  <script type="module" src="/src/garage.js"></script>
+</body>
+</html>

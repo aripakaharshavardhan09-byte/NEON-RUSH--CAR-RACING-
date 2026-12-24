@@ -1,33 +1,17 @@
 import * as THREE from 'three';
+import { getTrackDef, getSpawnPositionForTrack } from '../../../shared/tracks.js';
 
 /**
- * Professional Racing Circuit System
- * Supports 3 Distinct Championship Tracks:
- * 1. GRAND_PRIX: Silverstone Style High-Speed European Circuit
- * 2. COASTAL: Scenic Ocean Highway / Marine Drive Circuit
- * 3. ALPHA_RACING: High-Tech Stadium Championship Arena with Illuminated Kerbs
- *
- * Core Guarantees:
- * - 100% continuous flat ground-level drivable surface (Y = 0).
- * - Exactly ONE complete lap (ROUND 1/1).
- * - 300-meter straight start runway facing +Z before any curve.
- * - Dedicated 8-car starting grid (4x2 staggered rows at Z = -155m and -175m).
- * - Final straight enters dead straight into FINISH LINE at Z = -220m.
- * - Finish Line Gantry faces incoming cars directly (never sideways).
- * - Two continuous safety barriers (concrete base + Armco guardrail) at ±12m.
- * - 100% CLEAR road surface: ZERO buildings, trees, bridges, or obstacles on tarmac.
+ * Professional Racing Circuit System — 6 Distinct Championship Tracks
+ * Consumes exact control points and widths from shared/tracks.js so the 3D road
+ * matches the server-authoritative simulation 1:1.
  */
 export class Track {
   constructor(scene, trackId = 'GRAND_PRIX') {
     this.scene = scene;
-    this.trackId = trackId;
-    if (this.trackId === 'COASTAL') {
-      this.roadWidth = 21; // Narrower technical coastal track
-    } else if (this.trackId === 'ALPHA_RACING') {
-      this.roadWidth = 19.5; // Compact, harder championship stadium circuit
-    } else {
-      this.roadWidth = 24; // Generous 4-lane Grand Prix circuit
-    }
+    const def = getTrackDef(trackId);
+    this.trackId = def.id;
+    this.roadWidth = def.roadWidth;
     this.barrierRadius = this.roadWidth / 2;
     this.group = new THREE.Group();
 
@@ -55,81 +39,8 @@ export class Track {
   }
 
   createCircuitPath() {
-    if (this.trackId === 'COASTAL') {
-      // -------------------------------------------------------------
-      // 2. COASTAL EXPRESSWAY (Narrower Seaside Precision Circuit)
-      // -------------------------------------------------------------
-      this.points = [
-        new THREE.Vector3(0, 0, -220),      // Point 0: Checkered Finish Line
-        new THREE.Vector3(0, 0, -180),      // Point 1: Grid Row 1 (Cars 5-8)
-        new THREE.Vector3(0, 0, -150),      // Point 2: Grid Row 0 (Cars 1-4)
-        new THREE.Vector3(0, 0, -120),      // Point 3: Green Start Line
-        new THREE.Vector3(0, 0, 0),         // Point 4: Straight Runway Continuation
-        new THREE.Vector3(0, 0, 80),        // Point 5: Runway End (300m straight)
-        new THREE.Vector3(22, 0, 140),      // Point 6: Coastal Turn 1 Sweeper
-        new THREE.Vector3(60, 0, 185),      // Point 7: Ocean View Apex
-        new THREE.Vector3(115, 0, 195),     // Point 8: Seaside Boulevard
-        new THREE.Vector3(165, 0, 160),     // Point 9: Cliffside Entry
-        new THREE.Vector3(180, 0, 95),      // Point 10: Technical Cape Hairpin
-        new THREE.Vector3(150, 0, 30),      // Point 11: Coastal Mid-Straight
-        new THREE.Vector3(175, 0, -45),     // Point 12: High-Speed Marine S-Curve
-        new THREE.Vector3(155, 0, -125),    // Point 13: Bay Chicane
-        new THREE.Vector3(110, 0, -180),    // Point 14: Bay Parabolic Exit
-        new THREE.Vector3(55, 0, -235),     // Point 15: Lighthouse Corner
-        new THREE.Vector3(15, 0, -265),     // Point 16: Final Alignment
-        new THREE.Vector3(0, 0, -260),      // Point 17: Dead-Straight Final Approach
-        new THREE.Vector3(0, 0, -240),      // Point 18: Final Straight into Finish
-      ];
-    } else if (this.trackId === 'ALPHA_RACING') {
-      // -------------------------------------------------------------
-      // 3. ALPHA RACING ARENA (Compact, Harder Stadium Circuit with Technical S-Bends)
-      // -------------------------------------------------------------
-      this.points = [
-        new THREE.Vector3(0, 0, -220),      // Point 0: Checkered Finish Line
-        new THREE.Vector3(0, 0, -180),      // Point 1: Grid Row 1 (Cars 5-8)
-        new THREE.Vector3(0, 0, -150),      // Point 2: Grid Row 0 (Cars 1-4)
-        new THREE.Vector3(0, 0, -120),      // Point 3: Green Start Line
-        new THREE.Vector3(0, 0, 0),         // Point 4: Straight Runway Continuation
-        new THREE.Vector3(0, 0, 80),        // Point 5: Runway End (300m straight)
-        new THREE.Vector3(30, 0, 130),      // Point 6: Arena Chicane 1 In
-        new THREE.Vector3(75, 0, 155),      // Point 7: Arena Chicane 1 Apex
-        new THREE.Vector3(120, 0, 135),     // Point 8: Sector 1 Exit
-        new THREE.Vector3(145, 0, 75),      // Point 9: Technical Stadium S-Bend
-        new THREE.Vector3(105, 0, 15),      // Point 10: Inner Complex Apex
-        new THREE.Vector3(135, 0, -50),     // Point 11: Arena Hairpin Entry
-        new THREE.Vector3(140, 0, -120),    // Point 12: High-Speed Back Curve
-        new THREE.Vector3(100, 0, -170),    // Point 13: Stadium Parabolic
-        new THREE.Vector3(50, 0, -220),     // Point 14: Tight Horseshoe Exit
-        new THREE.Vector3(15, 0, -260),     // Point 15: Final Turn Alignment
-        new THREE.Vector3(0, 0, -260),      // Point 16: Dead-Straight Final Approach
-        new THREE.Vector3(0, 0, -240),      // Point 17: Final Straight into Finish
-      ];
-    } else {
-      // -------------------------------------------------------------
-      // 1. GRAND_PRIX (Silverstone Style Pro Circuit - Default)
-      // -------------------------------------------------------------
-      this.points = [
-        new THREE.Vector3(0, 0, -220),      // Point 0: Checkered Finish Line
-        new THREE.Vector3(0, 0, -180),      // Point 1: Grid Row 1 (Cars 5-8)
-        new THREE.Vector3(0, 0, -150),      // Point 2: Grid Row 0 (Cars 1-4)
-        new THREE.Vector3(0, 0, -120),      // Point 3: Green Start Line Gantry
-        new THREE.Vector3(0, 0, 0),         // Point 4: Straight Runway Continuation
-        new THREE.Vector3(0, 0, 80),        // Point 5: End of 300m dead-straight runway
-        new THREE.Vector3(30, 0, 150),      // Point 6: Turn 1 gentle curve initiation
-        new THREE.Vector3(85, 0, 195),      // Point 7: Turn 1 apex (controlled sweeper)
-        new THREE.Vector3(155, 0, 180),     // Point 8: East Straight
-        new THREE.Vector3(215, 0, 120),     // Point 9: Technical Chicane Entry
-        new THREE.Vector3(190, 0, 40),      // Point 10: Chicane Transition
-        new THREE.Vector3(225, 0, -40),     // Point 11: High-Speed Back Straight
-        new THREE.Vector3(200, 0, -135),    // Point 12: High-Speed Parabolic Sweeper
-        new THREE.Vector3(150, 0, -210),    // Point 13: Stowe Curve
-        new THREE.Vector3(85, 0, -260),     // Point 14: Club Corner Lineup
-        new THREE.Vector3(35, 0, -280),     // Point 15: Final Straight Alignment
-        new THREE.Vector3(0, 0, -270),      // Point 16: Dead-Straight Final Approach
-        new THREE.Vector3(0, 0, -245),      // Point 17: Final Straight into Finish
-      ];
-    }
-
+    const def = getTrackDef(this.trackId);
+    this.points = def.points.map((p) => new THREE.Vector3(p.x, 0, p.z));
     this.curve = new THREE.CatmullRomCurve3(this.points, true, 'centripetal');
     this.trackLength = this.curve.getLength();
 
@@ -270,8 +181,8 @@ export class Track {
     curbCanvas.width = 64;
     curbCanvas.height = 128;
     const cCtx = curbCanvas.getContext('2d');
-    const c1 = this.trackId === 'ALPHA_RACING' ? '#00f0ff' : '#dc2626';
-    const c2 = this.trackId === 'ALPHA_RACING' ? '#0f172a' : '#f8fafc';
+    const c1 = (this.trackId === 'ALPHA_RACING' || this.trackId === 'NIGHT_CHAMP') ? '#00f0ff' : (this.trackId === 'DESERT' ? '#f59e0b' : '#dc2626');
+    const c2 = (this.trackId === 'ALPHA_RACING' || this.trackId === 'NIGHT_CHAMP') ? '#0f172a' : '#f8fafc';
     cCtx.fillStyle = c1;
     cCtx.fillRect(0, 0, 64, 64);
     cCtx.fillStyle = c2;
@@ -571,17 +482,12 @@ export class Track {
    * Zero spawn collisions, zero overlapping hitboxes, clear forward corridors!
    */
   getSpawnPosition(slot = 0) {
-    const clampedSlot = Math.max(0, Math.min(7, slot));
-    const widthRatio = (this.roadWidth || 24) / 24.0;
-
-    const x = (clampedSlot-3.5) * Math.max(2.26,2.65*widthRatio);
-    const z = -145 - (clampedSlot * 8);
-
+    const s = getSpawnPositionForTrack(this.trackId, slot);
     return {
-      position: new THREE.Vector3(x, 0.35, z),
-      rotation: 0, // Face straight forward (+Z) along starting runway!
-      route: `LANE_${clampedSlot + 1}`,
-      laneOffset: -x
+      position: new THREE.Vector3(s.x, s.y, s.z),
+      rotation: s.rotation,
+      route: s.route,
+      laneOffset: s.laneOffset
     };
   }
 

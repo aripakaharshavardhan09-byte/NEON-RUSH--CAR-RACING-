@@ -278,8 +278,8 @@ export class GameEngine {
     this.renderer.render(this.scene, this.camera);
   }
 
-  changeTrack(trackId) {
-    if (this.track && this.track.trackId === trackId) return;
+  changeTrack(trackId, options = {}) {
+    if (this.track && this.track.trackId === trackId && !options.weather && !options.timeOfDay) return;
 
     // Remove old track & environment meshes
     if (this.track) this.track.destroy();
@@ -287,7 +287,7 @@ export class GameEngine {
 
     // Create new track & environment
     this.track = new Track(this.scene, trackId);
-    this.environment = new Environment(this.scene, this.track, trackId);
+    this.environment = new Environment(this.scene, this.track, trackId, options);
 
     // Update physics and camera references
     this.physics.track = this.track;

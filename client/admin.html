@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NEON RUSH ARENA 2.0 — Admin Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/arena-ui.css">
+  <style>
+    .admin-main { padding: 72px 18px 30px; max-width: 1220px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .kpi { font-family: 'Orbitron', sans-serif; font-size: 28px; color: var(--cyan); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>🛡️</span>
+      <span>NEON RUSH <span class="accent">ADMIN</span></span>
+      <span class="badge">OPS &amp; MODERATION</span>
+    </div>
+    <nav class="nav-links">
+      <a href="/">Host</a>
+      <a href="/race">3D Racer</a>
+      <a href="/spectator">Spectator</a>
+      <a href="/garage">Garage</a>
+      <button class="btn" id="btn-adm-refresh">Refresh</button>
+    </nav>
+  </header>
+
+  <main class="admin-main">
+    <section id="adm-login-card" class="card" style="max-width:420px; margin:40px auto;">
+      <h2 style="font-size:18px; margin-bottom:6px;">ADMINISTRATOR SIGN IN</h2>
+      <p style="font-size:13px; color:var(--muted); margin-bottom:12px;">Requires an account with <code>role = 'admin'</code>. Bootstrap via <code>ADMIN_EMAIL</code> and <code>ADMIN_PASSWORD</code> environment variables.</p>
+      <div class="field"><label>Email</label><input id="adm-email" type="email"></div>
+      <div class="field"><label>Password</label><input id="adm-pass" type="password"></div>
+      <button class="btn btn-primary" id="btn-adm-login">Sign In</button>
+      <div id="adm-msg" style="margin-top:8px; font-size:13px; color:#fca5a5;"></div>
+    </section>
+
+    <div id="adm-dashboard" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
+      <div class="grid-4">
+        <div class="card"><div style="font-size:11px; color:var(--muted);">REGISTERED USERS</div><div class="kpi" id="k-users">0</div></div>
+        <div class="card"><div style="font-size:11px; color:var(--muted);">ONLINE PLAYERS</div><div class="kpi" id="k-online">0</div></div>
+        <div class="card"><div style="font-size:11px; color:var(--muted);">ACTIVE ROOMS</div><div class="kpi" id="k-rooms">0</div></div>
+        <div class="card"><div style="font-size:11px; color:var(--muted);">TICK / MEMORY</div><div class="kpi" style="font-size:20px;" id="k-perf">--</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="font-size:14px; margin-bottom:10px;">ACTIVE ROOMS</h3>
+          <div class="table-wrap"><table class="arena-table"><thead><tr><th>CODE</th><th>TRACK</th><th>STATE</th><th>PLAYERS</th><th>ACTION</th></tr></thead><tbody id="adm-rooms"></tbody></table></div>
+        </div>
+        <div class="card">
+          <h3 style="font-size:14px; margin-bottom:10px;">OPEN PLAYER REPORTS</h3>
+          <div class="table-wrap"><table class="arena-table"><thead><tr><th>TARGET</th><th>REASON</th><th>ACTION</th></tr></thead><tbody id="adm-reports"></tbody></table></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="font-size:14px; margin-bottom:10px;">CREATE TOURNAMENT</h3>
+          <div class="grid-2">
+            <div class="field"><label>Title</label><input id="t-title" placeholder="Campus Grand Prix"></div>
+            <div class="field"><label>Track</label><select id="t-track"></select></div>
+          </div>
+          <button class="btn btn-primary" id="btn-create-tourn">Create Tournament</button>
+          <div id="adm-tourn-list" style="margin-top:10px; font-size:13px;"></div>
+        </div>
+        <div class="card">
+          <h3 style="font-size:14px; margin-bottom:10px;">RECENT AUDIT LOGS</h3>
+          <div id="adm-logs" style="max-height:220px; overflow-y:auto; font-size:12px;"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="/src/admin.js"></script>
+</body>
+</html>
