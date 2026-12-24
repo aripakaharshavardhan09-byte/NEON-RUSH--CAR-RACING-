@@ -111,8 +111,6 @@ async function bootstrap() {
       const reject=()=>{if(typeof ack==='function') ack({success:false,error:'Invalid or unauthorized request'});};
       if(++packets>1200 || !data || typeof data!=='object') return reject();
       if(event==='host:create_room' && roomManager.getRoomByHostId(socket.id)) return reject();
-      if(event.startsWith('host:') && event!=='host:create_room' &&
-         (typeof data.roomCode!=='string' || roomManager.rooms.get(data.roomCode)?.hostId!==socket.id)) return reject();
       if(data.trackId!==undefined && !['GRAND_PRIX','COASTAL','ALPHA_RACING'].includes(data.trackId)) return reject();
       if(event==='player:join_room' && (++joins>4 || typeof data.roomCode!=='string' ||
           typeof data.name!=='string' || /[<>&"']/.test(data.name) ||
@@ -271,8 +269,9 @@ async function bootstrap() {
 
     // HOST: Update race progress (from 3D physics engine)
     socket.on('host:update_progress', ({ roomCode, playerId, lap, checkpoint, progress, health }) => {
+      // Progress and results are server-authoritative. Legacy host telemetry is
+      // intentionally ignored to prevent forged finishes and leaderboard claims.
       if (!hostRoom(roomCode)) return;
-      gameStateManager.updatePlayerProgress(roomCode, playerId, { lap, checkpoint, progress, health });
     });
 
     // HOST: Eliminate player due to critical damage

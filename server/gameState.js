@@ -3,6 +3,7 @@
  * rankings, damage/elimination, and strict top 3 winner lock.
  */
 import {archive} from './store.js';
+import {initializeAuthoritativePlayer, stepAuthoritativePlayer} from './authoritativeRace.js';
 export class GameStateManager {
   constructor(io, roomManager) {
     this.io = io;
@@ -34,6 +35,28 @@ export class GameStateManager {
           }
         }
 
+        if (room.state === 'RACING') {
+          for (const [id, player] of room.players.entries()) {
+            const inputs = playerInputs[id];
+            stepAuthoritativePlayer(player, inputs, 1 / 30);
+            if (player.authoritative) {
+              const lapDistance = 440;
+              const completedLaps = Math.floor(player.authoritative.lapDistance / lapDistance);
+              player.progress = (player.authoritative.lapDistance % lapDistance) / lapDistance;
+              player.checkpoint = Math.floor(player.progress * 8);
+              player.lap = completedLaps + 1;
+              if (player.lap > room.totalLaps && !player.finished) {
+                this.updatePlayerProgress(room.code, player.id, {
+                  lap: player.lap,
+                  checkpoint: player.checkpoint,
+                  progress: 1,
+                  health: player.health
+                });
+              }
+            }
+          }
+        }
+
         this.io.to(room.hostId).volatile.emit('race:inputs', {
           roomCode: room.code,
           inputs: playerInputs
@@ -58,7 +81,12 @@ export class GameStateManager {
               position: player.position,
               health: player.health,
               finished: player.finished,
-              eliminated: player.eliminated
+              eliminated: player.eliminated,
+              x: player.authoritative?.x || 0,
+              y: 0,
+              z: player.authoritative?.z || 0,
+              heading: player.authoritative?.heading || 0,
+              speed: player.authoritative?.speed || 0
             }))
           });
         }
@@ -119,6 +147,7 @@ export class GameStateManager {
       player.bestLapTime = 0;
       player.isWinner = false;
       player.finishPosition = null;
+      initializeAuthoritativePlayer(player);
     }
 
     this.io.to(roomCode).emit('race:go', {

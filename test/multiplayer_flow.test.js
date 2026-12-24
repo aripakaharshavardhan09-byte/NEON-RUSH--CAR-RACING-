@@ -71,32 +71,24 @@ async function runTest() {
   });
   console.log('✓ Host received live synchronized inputs from Player 1:', receivedInputs[p1JoinRes.player.id]);
 
-  // 7. Test race progress & finish line detection
-  console.log('▶ Simulating finish line pass...');
-  const finishPromise = new Promise((resolve) => {
-    hostSocket.once('race:player_finish', (d) => {
-      console.log(`✓ Player finished: ${d.name} in P${d.position}`);
-      resolve(d);
+  // 7. The server, not the host or players, advances race progress.
+  console.log('▶ Driving through server-authoritative simulation...');
+  let sequence = 0;
+  const inputLoop = setInterval(() => {
+    const input = { steer: 0, throttle: 1, brake: 0, nitro: true, sequence: sequence++ };
+    player1Socket.emit('player:input', input);
+    player2Socket.emit('player:input', { ...input, sequence });
+  }, 100);
+  const completePromise = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Server-authoritative race did not complete')), 20000);
+    hostSocket.once('race:complete', (data) => {
+      clearTimeout(timeout);
+      resolve(data);
     });
   });
-  hostSocket.emit('host:update_progress', {
-    roomCode: roomRes.roomCode,
-    playerId: player1Socket.id,
-    lap: 2, // Completed lap!
-    checkpoint: 0,
-    progress: 1.05,
-    health: 94
-  });
-  // Also finish Player 2 so all active racers in the room complete
-  hostSocket.emit('host:update_progress', {
-    roomCode: roomRes.roomCode,
-    playerId: p2JoinRes.player.id,
-    lap: 2,
-    checkpoint: 0,
-    progress: 1.05,
-    health: 98
-  });
-  await finishPromise;
+  await completePromise;
+  clearInterval(inputLoop);
+  console.log('✓ Server authoritative race completed');
 
   // 8. Test reset to lobby
   console.log('▶ Resetting race back to lobby...');
