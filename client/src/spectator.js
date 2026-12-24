@@ -54,6 +54,13 @@ let lastAutoSwitch = performance.now();
 const params = new URLSearchParams(window.location.search);
 if (params.get('room')) $('s-code').value = params.get('room').toUpperCase();
 if (params.get('sponsor')) $('s-sponsor').value = params.get('sponsor');
+const specToken = params.get('token') || undefined;
+
+// Bounded ring buffer (180 snapshots ≈ 12 seconds at 15 Hz) for instant finish/overtake replays
+const REPLAY_MAX = 180;
+const replayBuffer = [];
+let replaying = false;
+let replayIdx = 0;
 
 async function loadQr(code) {
   try {
@@ -67,7 +74,7 @@ async function loadQr(code) {
 function joinSpectator(codeOverride) {
   const code = (codeOverride || $('s-code').value).trim().toUpperCase();
   if (!code) return;
-  socket.emit('spectator:join_room', { roomCode: code }, (res) => {
+  socket.emit('spectator:join_room', { roomCode: code, token: specToken }, (res) => {
     if (!res?.success) {
       $('spec-err').textContent = res?.error || 'Room not found.';
       return;
@@ -106,6 +113,13 @@ document.querySelectorAll('[data-cam]').forEach((btn) => {
   };
 });
 $('btn-s-qr').onclick = () => $('s-qr-box').classList.toggle('hidden');
+$('btn-s-replay').onclick = () => {
+  if (replayBuffer.length < 5) return;
+  replaying = !replaying;
+  replayIdx = 0;
+  $('btn-s-replay').textContent = replaying ? 'Exit Replay' : 'Replay Last 12s';
+  $('s-cam-label').textContent = replaying ? 'REPLAY' : directorMode;
+};
 $('btn-s-full').onclick = () => {
   if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
   else document.exitFullscreen().catch(() => {});
@@ -132,13 +146,13 @@ socket.on('race:reset_lobby', () => {
   $('s-state-pill').textContent = 'LOBBY';
 });
 
-socket.on('race:server_snapshot', (snap) => {
+function applySnapshot(snap) {
   if (!snap?.players) return;
-  $('s-state-pill').textContent = snap.state;
+  $('s-state-pill').textContent = replaying ? 'REPLAY' : snap.state;
   $('s-timer').textContent = fmt(snap.raceElapsedMs || 0);
   $('s-track-label').textContent = snap.trackId.replaceAll('_', ' ');
   ensureTrack(snap.trackId, snap.weather, snap.timeOfDay);
-  if (snap.state === 'RACING') $('spec-podium').classList.add('hidden');
+  if (snap.state === 'RACING' && !replaying) $('spec-podium').classList.add('hidden');
 
   const sorted = [...snap.players].sort((a, b) => a.position - b.position);
   $('s-lap-info').textContent = `LAP ${Math.min(sorted[0]?.lap || 1, snap.totalLaps)}/${snap.totalLaps}`;
@@ -173,7 +187,25 @@ socket.on('race:server_snapshot', (snap) => {
   for (const [id, entry] of cars.entries()) {
     if (!seen.has(id)) { entry.mesh.destroy(); cars.delete(id); }
   }
+}
+
+socket.on('race:server_snapshot', (snap) => {
+  if (!snap?.players) return;
+  replayBuffer.push(snap);
+  if (replayBuffer.length > REPLAY_MAX) replayBuffer.shift();
+  if (!replaying) applySnapshot(snap);
 });
+
+setInterval(() => {
+  if (!replaying || replayBuffer.length === 0) return;
+  applySnapshot(replayBuffer[replayIdx % replayBuffer.length]);
+  replayIdx++;
+  if (replayIdx >= replayBuffer.length) {
+    replaying = false;
+    $('btn-s-replay').textContent = 'Replay Last 12s';
+    $('s-cam-label').textContent = directorMode;
+  }
+}, 66);
 
 let last = performance.now();
 const camPos = new THREE.Vector3(0, 18, -200);

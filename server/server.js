@@ -47,6 +47,8 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PORT = process.env.PORT || 3000;
+const MAX_ACTIVE_ROOMS = Math.max(1, Number(process.env.MAX_ACTIVE_ROOMS || 8));
+const MAX_SPECTATORS_PER_ROOM = Math.max(1, Number(process.env.MAX_SPECTATORS_PER_ROOM || 25));
 
 process.on('uncaughtException', (err) => {
   console.error('[Uncaught Exception]', err);
@@ -349,14 +351,20 @@ async function bootstrap() {
       }
     });
 
-    // HOST: Create a room
+    // HOST: Create a room (enforces free-tier active room capacity limit)
     socket.on('host:create_room', async (options = {}, callback) => {
+      if (roomManager.rooms.size >= MAX_ACTIVE_ROOMS) {
+        return callback?.({
+          success: false,
+          error: `Free server capacity reached (${MAX_ACTIVE_ROOMS} active room(s)). Please join an open room or wait for the current race to finish.`
+        });
+      }
       const room = roomManager.createRoom(socket.id, options);
       socket.join(room.code);
 
       const hostIp = origin ? new URL(origin).hostname : resolveHostAddress(options.clientHostname);
       const joinUrl = playerUrl(hostIp) + '?room=' + room.code;
-      const specUrl = spectatorBaseUrl(hostIp) + '?room=' + room.code;
+      const specUrl = spectatorBaseUrl(hostIp) + '?room=' + room.code + (room.spectatorToken ? '&token=' + room.spectatorToken : '');
       let qrDataUrl = '';
       try {
         qrDataUrl = await QRCode.toDataURL(joinUrl, {
@@ -377,6 +385,7 @@ async function bootstrap() {
           port: PORT,
           joinUrl,
           spectatorUrl: specUrl,
+          spectatorToken: room.spectatorToken,
           qrDataUrl
         });
       }
@@ -523,18 +532,29 @@ async function bootstrap() {
     });
 
     // Read-only spectator subscription (never receives input authority)
-    socket.on('spectator:join_room', ({ roomCode }, callback) => {
+    socket.on('spectator:join_room', ({ roomCode, token } = {}, callback) => {
       if (typeof roomCode !== 'string' || roomCode.length > 12) {
         return callback?.({ success: false, error: 'Invalid room code.' });
       }
       const room = roomManager.getRoom(roomCode);
       if (!room) return callback?.({ success: false, error: 'Room not found.' });
+      if (room.spectatorToken && token !== room.spectatorToken) {
+        return callback?.({ success: false, error: 'Valid spectator token required for private rooms.' });
+      }
+      if (room.spectators && room.spectators.size >= MAX_SPECTATORS_PER_ROOM && !room.spectators.has(socket.id)) {
+        return callback?.({ success: false, error: `Spectator cap reached (${MAX_SPECTATORS_PER_ROOM}) on this free server.` });
+      }
+      room.spectators?.add(socket.id);
       socket.join(room.code);
       socket.data.spectatorRoom = room.code;
       callback?.({ success: true, room: roomManager.getPublicRoomData(room) });
     });
 
     socket.on('disconnect', () => {
+      if (socket.data.spectatorRoom) {
+        const sr = roomManager.getRoom(socket.data.spectatorRoom);
+        if (sr?.spectators) sr.spectators.delete(socket.id);
+      }
       const res = roomManager.handleDisconnect(socket.id);
       if (!res) return;
 
@@ -627,6 +647,18 @@ async function bootstrap() {
       execSync(`powershell -Command "Get-NetTCPConnection -LocalPort ${PORT} -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -ne ${process.pid} } | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }"`, { stdio: 'ignore' });
     }
   } catch (_) {}
+
+  const gracefulShutdown = (signal) => {
+    console.log(`\n[Shutdown] Received ${signal}, closing server safely...`);
+    gameStateManager.stop();
+    io.emit('room:closed', { reason: 'Server restarting for maintenance.' });
+    io.close(() => {
+      server.close(() => process.exit(0));
+    });
+    setTimeout(() => process.exit(0), 4000).unref();
+  };
+  process.once('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.once('SIGINT', () => gracefulShutdown('SIGINT'));
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`\n=================================================`);

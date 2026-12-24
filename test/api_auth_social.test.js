@@ -141,7 +141,9 @@ try {
   assert.equal(joined.success, true);
   assert.equal(joined.player.car.color, '#ff0077');
 
-  const specJoin = await spec.emitWithAck('spectator:join_room', { roomCode: created.roomCode });
+  const badSpec = await spec.emitWithAck('spectator:join_room', { roomCode: created.roomCode });
+  assert.equal(badSpec.success, false, 'private room spectator requires token');
+  const specJoin = await spec.emitWithAck('spectator:join_room', { roomCode: created.roomCode, token: created.spectatorToken });
   assert.equal(specJoin.success, true);
 
   const ping = await p.emitWithAck('net:ping', { clientTime: Date.now() });

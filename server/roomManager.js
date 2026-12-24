@@ -3,7 +3,7 @@
  * Manages isolated multiplayer rooms, private/password rooms, public matchmaking,
  * configurable race settings, deterministic slots (0..7), reconnect grace, and host migration.
  */
-import { randomInt } from 'node:crypto';
+import { randomInt, randomBytes } from 'node:crypto';
 import { CAR_CATALOG, sanitizeCustomization, DEFAULT_CUSTOMIZATION } from '../shared/vehicles.js';
 import { isValidTrackId } from '../shared/tracks.js';
 import { hashPassword, verifyPassword } from './auth.js';
@@ -54,6 +54,8 @@ export class RoomManager {
       botDifficulty: ['EASY', 'NORMAL', 'PRO'].includes(options.botDifficulty) ? options.botDifficulty : 'NORMAL',
       isPrivate: !!options.isPrivate || !!passwordHash,
       passwordHash,
+      spectatorToken: (!!options.isPrivate || !!passwordHash) ? randomBytes(12).toString('base64url') : null,
+      spectators: new Set(),
       expoMode: !!options.expoMode,
       sponsorText: typeof options.sponsorText === 'string' ? options.sponsorText.replace(/[<>&"']/g, '').slice(0, 64) : '',
       players: new Map(),
@@ -379,6 +381,7 @@ export class RoomManager {
       botDifficulty: room.botDifficulty,
       isPrivate: room.isPrivate,
       hasPassword: !!room.passwordHash,
+      spectatorCount: room.spectators ? room.spectators.size : 0,
       expoMode: room.expoMode,
       sponsorText: room.sponsorText,
       playerCount: room.players.size,

@@ -4,11 +4,24 @@ services:
     runtime: node
     plan: free
     region: singapore
+    branch: feature/v2-free-online-racing
     buildCommand: npm ci && npm run build
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: MAX_ACTIVE_ROOMS
+        value: "1"
+      - key: MAX_SPECTATORS_PER_ROOM
+        value: "25"
       - key: PUBLIC_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
         sync: false
