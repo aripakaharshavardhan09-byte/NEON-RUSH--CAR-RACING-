@@ -38,6 +38,9 @@
         <button type="button" id="btn-next-car" class="carousel-nav" aria-label="Next Car">▶</button>
       </div>
 
+      <div class="garage"><label>BODY <input type="color" id="paint" value="#dc2626"></label>
+        <label>TRIM <input type="color" id="accent" value="#450a0a"></label>
+        <button type="button" id="factory">FACTORY</button></div>
       <form id="join-form" class="join-form" onsubmit="return false;">
         <div class="form-group">
           <label for="input-driver-name">DRIVER NAME</label>
@@ -46,12 +49,12 @@
 
         <div class="form-group">
           <label for="input-room-code">ROOM CODE</label>
-          <input type="text" id="input-room-code" maxlength="4" placeholder="e.g. A7K9" autocomplete="off" autocorrect="off" autocapitalize="characters" required>
+          <input type="text" id="input-room-code" maxlength="6" placeholder="e.g. A7K9" autocomplete="off" autocorrect="off" autocapitalize="characters" required>
         </div>
 
         <div id="join-conn-status" class="join-conn-badge connecting">
           <span class="pulse-dot"></span>
-          <span id="join-conn-text">CONNECTING TO WI-FI SERVER...</span>
+          <span id="join-conn-text">CONNECTING TO RACE SERVER...</span>
         </div>
 
         <div id="join-error-msg" class="error-banner hidden"></div>
@@ -69,6 +72,7 @@
       <div class="waiting-header">
         <span class="waiting-badge">PADDOCK READY</span>
         <h2 id="waiting-driver-tag" class="waiting-driver">DRIVER #01</h2>
+        <small id="last-result"></small>
       </div>
 
       <div class="status-box">

@@ -69,7 +69,7 @@ async function runTest() {
       resolve(data.inputs);
     });
   });
-  console.log('✓ Host received live synchronized inputs from Player 1:', receivedInputs[player1Socket.id]);
+  console.log('✓ Host received live synchronized inputs from Player 1:', receivedInputs[p1JoinRes.player.id]);
 
   // 7. Test race progress & finish line detection
   console.log('▶ Simulating finish line pass...');

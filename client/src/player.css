@@ -1504,3 +1504,10 @@ html, body {
   }
 }
 
+
+.garage{display:flex;width:100%;justify-content:space-between;align-items:center;padding:9px 12px;margin-bottom:12px;border-radius:8px;background:#122437;border-left:3px solid #d9ff43}
+.garage label,.garage button{display:flex;align-items:center;gap:6px;color:white;font:700 11px system-ui;letter-spacing:1px}
+.garage input{width:32px;height:28px;background:none;border:none;padding:0}
+.garage button{color:#dcff4e;background:none;border:0;cursor:pointer}
+#join-screen .game-title{font-style:italic;letter-spacing:-1px}
+#btn-join-race{background:linear-gradient(110deg,#d8fa39,#85fabb);color:#081322;clip-path:polygon(4% 0,100% 0,96% 100%,0 100%)}

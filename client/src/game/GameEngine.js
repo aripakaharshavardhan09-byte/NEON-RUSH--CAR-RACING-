@@ -38,7 +38,7 @@ export class GameEngine {
     this.canvas.style.width = '100%';
     this.canvas.style.height = '100%';
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -219,7 +219,9 @@ export class GameEngine {
     this.updateBotRacers(dt);
 
     // 2. Step Physics
-    this.physics.step(dt);
+    // Bounded substeps prevent high-speed cars jumping through one another on slow frames.
+    const steps=Math.max(1,Math.ceil(dt*90));
+    for(let i=0;i<steps;i++) this.physics.step(dt/steps);
 
     // 3. Compute live rank order for overhead 3D nameplates
     const sortedActiveCars = Array.from(this.cars.values()).sort((a, b) => {
@@ -335,6 +337,7 @@ export class GameEngine {
       const spawn = this.track.getSpawnPosition(slot);
       car.physics.position.copy(spawn.position);
       car.physics.rotation = spawn.rotation;
+      car.physics.laneOffset = spawn.laneOffset;
       car.physics.speed = 0;
       car.physics.velocity.set(0, 0, 0);
       car.physics.lap = 1;

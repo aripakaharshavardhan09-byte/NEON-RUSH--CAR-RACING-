@@ -182,16 +182,19 @@ export class Track {
       ctx.fillRect(26, 0, 8, 512);
       ctx.fillRect(478, 0, 8, 512);
 
-      // 4. Center Double Yellow Divider Line
-      ctx.fillStyle = this.trackId === 'ALPHA_RACING' ? '#00f0ff' : '#eab308';
-      ctx.fillRect(251, 0, 4, 512);
-      ctx.fillRect(257, 0, 4, 512);
-
-      // 5. White Dashed Lane Dividers (4 Generous Lanes)
-      ctx.fillStyle = '#ffffff';
-      for (let y = 0; y < 512; y += 64) {
-        ctx.fillRect(138, y, 6, 36);
-        ctx.fillRect(368, y, 6, 36);
+      // Rubber laid down by repeated braking. Keep the racing surface free of highway markings.
+      for(const x of [84,121,378,415]) {
+        const rubber=ctx.createLinearGradient(x-16,0,x+16,0);
+        rubber.addColorStop(0,'transparent');
+        rubber.addColorStop(.5,'rgba(0,0,0,.21)');
+        rubber.addColorStop(1,'transparent');
+        ctx.fillStyle=rubber;
+        ctx.fillRect(x-16,0,32,512);
+      }
+      ctx.fillStyle='#d64037';
+      for(let y=0;y<512;y+=128){
+        ctx.fillRect(0,y,22,64);
+        ctx.fillRect(490,y,22,64);
       }
 
       const roadTexture = new THREE.CanvasTexture(roadCanvas);
@@ -570,15 +573,15 @@ export class Track {
   getSpawnPosition(slot = 0) {
     const clampedSlot = Math.max(0, Math.min(7, slot));
     const widthRatio = (this.roadWidth || 24) / 24.0;
-    const baseOffsets = [-7.8, -5.5, -3.3, -1.1, 1.1, 3.3, 5.5, 7.8];
-    const x = baseOffsets[clampedSlot] * widthRatio;
+
+    const x = (clampedSlot-3.5) * Math.max(2.26,2.65*widthRatio);
     const z = -145 - (clampedSlot * 8);
 
     return {
       position: new THREE.Vector3(x, 0.35, z),
       rotation: 0, // Face straight forward (+Z) along starting runway!
       route: `LANE_${clampedSlot + 1}`,
-      laneOffset: x
+      laneOffset: -x
     };
   }
 

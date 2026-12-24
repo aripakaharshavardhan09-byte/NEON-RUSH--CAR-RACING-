@@ -93,7 +93,7 @@ export class ControllerUI {
     this.btnBrake = document.getElementById('btn-brake');
     this.btnThrottle = document.getElementById('btn-throttle');
 
-    this.selectedCarIndex = 0;
+    this.selectedCarIndex = Number(localStorage.getItem('nr-model')) || 0;
     this.steeringMode = 'TOUCH';
     this.gyroCalibratedZero = 0;
     this.isEliminated = false;
@@ -172,7 +172,7 @@ export class ControllerUI {
       if (this.joinConnStatus && this.joinConnText) {
         this.joinConnStatus.className = 'join-conn-badge ' + state.toLowerCase();
         if (state === 'CONNECTED') {
-          this.joinConnText.textContent = 'WI-FI CONNECTED TO HOST';
+          this.joinConnText.textContent = 'RACE SERVER ONLINE';
           if (this.btnJoinRace && this.btnJoinRace.disabled && this.btnJoinRace.textContent !== 'CONNECTING...') {
             this.btnJoinRace.disabled = false;
           }
@@ -212,11 +212,21 @@ export class ControllerUI {
   }
 
   initCarSelector() {
+    const paint=document.querySelector('#paint'), accent=document.querySelector('#accent');
+    const key=()=> 'nr-paint-'+this.selectedCarIndex;
+    const refresh=()=>this.preview.setCar(this.selectedCarIndex);
+    paint.onchange=accent.onchange=()=>{
+      localStorage.setItem(key(),JSON.stringify([paint.value,accent.value]));
+      refresh();
+    };
+    document.querySelector('#factory').onclick=()=>{localStorage.removeItem(key());updateCar();};
     const updateCar = () => {
       const car = CAR_CATALOG[this.selectedCarIndex % CAR_CATALOG.length];
       this.carNameText.textContent = car.name.toUpperCase();
       this.carStatText.textContent = `⚡ SPEED ${car.speed} • ACCEL ${car.accel}`;
-      this.preview.setCar(this.selectedCarIndex);
+      localStorage.setItem('nr-model',this.selectedCarIndex);
+      [paint.value,accent.value]=JSON.parse(localStorage.getItem(key())||'null')||[car.color,car.secondaryColor];
+      refresh();
     };
 
     this.btnPrevCar.addEventListener('click', () => {
@@ -244,7 +254,7 @@ export class ControllerUI {
     const driverName = this.inputDriverName.value.trim() || 'Racer';
 
     if (!roomCode) {
-      this.showJoinError('Please enter a valid 4-letter room code.');
+      this.showJoinError('Please enter a valid 6-character room code.');
       return;
     }
 

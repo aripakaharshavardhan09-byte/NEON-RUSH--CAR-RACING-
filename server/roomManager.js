@@ -13,14 +13,15 @@ export const CAR_CATALOG = [
 ];
 
 /**
- * Generates an easy-to-read 4-character uppercase room code.
+ * Generates an easy-to-read 6-character uppercase room code.
  * Excludes easily confusable characters (0, O, 1, I, L).
  */
+import {randomInt} from 'node:crypto';
 export function generateRoomCode() {
   const chars = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
   let code = '';
-  for (let i = 0; i < 4; i++) {
-    code += chars.charAt(Math.floor(Math.random() * chars.length));
+  for (let i = 0; i < 6; i++) {
+    code += chars.charAt(randomInt(chars.length));
   }
   return code;
 }
@@ -113,6 +114,7 @@ export class RoomManager {
       const existingPlayer = room.players.get(existingPlayerId);
 
       if (existingPlayer) {
+        if(existingPlayer.socketId!==socketId) this.socketMap.delete(existingPlayer.socketId);
         existingPlayer.socketId = socketId;
         existingPlayer.connected = true;
         this.socketMap.set(socketId, { room, player: existingPlayer });
@@ -130,21 +132,6 @@ export class RoomManager {
       room.sessionMap.set(effectiveSessionId, cached.id);
       this.socketMap.set(socketId, { room, player: cached });
       return { success: true, room, player: cached, isReconnect: true };
-    }
-
-    // Fallback: Check if an existing player with matching name was disconnected
-    const sanitizedName = (playerName || '').trim();
-    if (sanitizedName) {
-      for (const p of room.players.values()) {
-        if (p.name.toUpperCase() === sanitizedName.toUpperCase() && !p.connected) {
-          p.socketId = socketId;
-          p.connected = true;
-          p.sessionId = effectiveSessionId;
-          room.sessionMap.set(effectiveSessionId, p.id);
-          this.socketMap.set(socketId, { room, player: p });
-          return { success: true, room, player: p, isReconnect: true };
-        }
-      }
     }
 
     // 2. Reject new players if race already in progress and not an existing session
@@ -233,6 +220,7 @@ export class RoomManager {
 
     if (!room || !player) return null;
 
+    player.lastInputAt=Date.now();
     // Sanitize inputs
     if (typeof inputs.steer === 'number') {
       player.inputs.steer = Math.max(-1, Math.min(1, inputs.steer));
@@ -359,7 +347,7 @@ export class RoomManager {
       playerCount: room.players.size,
       players: Array.from(room.players.values()).map(p => ({
         id: p.id,
-        sessionId: p.sessionId,
+
         name: p.name,
         car: p.car,
         slot: p.slot,
@@ -375,7 +363,7 @@ export class RoomManager {
         health: p.health,
         finishTime: p.finishTime
       })),
-      winner: room.winner,
+      winner: room.winner && {id:room.winner.id,name:room.winner.name,car:room.winner.car},
       results: room.results,
       top3Locked: room.top3Locked
     };

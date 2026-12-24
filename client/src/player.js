@@ -4,6 +4,10 @@ import { ControllerUI } from './ui/ControllerUI.js';
 function initPlayer() {
   const socket = new PlayerSocket();
   const ui = new ControllerUI(socket);
+  socket.socket.on("driver:history", rows=>{
+    const last=rows[0];
+    document.querySelector("#last-result").textContent=last?.result ? "LAST RACE   /   "+last.track.replaceAll("_"," ")+"   ·   "+(last.result.finished?"P"+last.result.position:last.result.status) : "ROOKIE   /   FIRST RACE";
+  });
 
   // Synchronized countdown ticks (3, 2, 1) from server
   socket.onCountdownTick = (count) => {

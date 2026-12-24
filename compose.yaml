@@ -1,0 +1,22 @@
+services:
+  arena:
+    build: .
+    restart: unless-stopped
+    environment:
+      PUBLIC_ORIGIN: https://${ARENA_DOMAIN:?Set ARENA_DOMAIN in .env}
+    volumes:
+      - races:/data
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      ARENA_DOMAIN: ${ARENA_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certs:/data
+volumes:
+  races:
+  certs:

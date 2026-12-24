@@ -2,6 +2,7 @@
  * GameState handles race lifecycle, countdowns, checkpoint progression,
  * rankings, damage/elimination, and strict top 3 winner lock.
  */
+import {archive} from './store.js';
 export class GameStateManager {
   constructor(io, roomManager) {
     this.io = io;
@@ -24,14 +25,14 @@ export class GameStateManager {
         const playerInputs = {};
         for (const [id, player] of room.players.entries()) {
           // If eliminated, finished, or race complete, lock inputs completely
-          if (player.eliminated || player.finished || room.state === 'COMPLETE') {
+          if ((!player.isBot && Date.now()-(player.lastInputAt||0)>450) || player.eliminated || player.finished || room.state === 'COMPLETE') {
             playerInputs[id] = { steer: 0, throttle: 0, brake: 1, nitro: false, drift: false, horn: false, reset: false };
           } else {
             playerInputs[id] = player.inputs;
           }
         }
 
-        this.io.to(room.hostId).emit('race:inputs', {
+        this.io.to(room.hostId).volatile.emit('race:inputs', {
           roomCode: room.code,
           inputs: playerInputs
         });
@@ -178,7 +179,7 @@ export class GameStateManager {
     });
 
     // Notify specific phone controller to lock controls and show red OUT screen
-    const socket = this.io.sockets.sockets.get(playerId);
+    const socket = this.io.sockets.sockets.get(player.socketId);
     if (socket) {
       socket.emit('player:eliminated', { reason });
     }
@@ -223,6 +224,7 @@ export class GameStateManager {
       top3Locked: true,
       expoMode: room.expoMode
     };
+    archive(room);
     this.io.to(roomCode).emit('race:complete', endData);
     this.io.to(roomCode).emit('race:finished', endData);
 

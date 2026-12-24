@@ -6,7 +6,7 @@ import os from 'os';
  * and ignores loopbacks and virtual network adapters (WSL, Hyper-V, Docker, etc.).
  */
 export function getLocalIpAddress() {
-  const interfaces = os.networkInterfaces();
+  let interfaces; try { interfaces = os.networkInterfaces(); } catch { return '127.0.0.1'; }
   const candidates = [];
 
   for (const name of Object.keys(interfaces)) {

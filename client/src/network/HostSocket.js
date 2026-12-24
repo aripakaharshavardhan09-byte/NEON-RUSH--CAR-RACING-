@@ -173,7 +173,7 @@ export class HostSocket {
 
   syncRaceState(players, trackId) {
     if (!this.roomCode) return;
-    this.socket.emit('host:sync_race_state', { roomCode: this.roomCode, players, trackId });
+    this.socket.volatile.emit('host:sync_race_state', { roomCode: this.roomCode, players, trackId });
   }
 
   startCountdown() {

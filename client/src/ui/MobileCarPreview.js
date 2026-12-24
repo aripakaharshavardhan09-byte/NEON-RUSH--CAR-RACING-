@@ -251,8 +251,8 @@ export class MobileCarPreview {
       id: 'player_phone_car',
       name: carDef.name,
       type: carDef.type,
-      color: carDef.color,
-      secondaryColor: carDef.secondaryColor,
+      color: document.querySelector('#paint')?.value || carDef.color,
+      secondaryColor: document.querySelector('#accent')?.value || carDef.secondaryColor,
       slot: 0
     });
 

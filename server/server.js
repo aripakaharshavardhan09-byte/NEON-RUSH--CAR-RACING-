@@ -25,18 +25,17 @@ process.on('unhandledRejection', (reason, promise) => {
 process.on('exit', (code) => {
   console.log(`[Process Exit] Node process exiting with code: ${code}`);
 });
-process.on('SIGINT', () => {
-  console.log('[Signal] Received SIGINT');
-});
-process.on('SIGTERM', () => {
-  console.log('[Signal] Received SIGTERM');
-});
+const origin = process.env.PUBLIC_ORIGIN ? new URL(process.env.PUBLIC_ORIGIN).origin : '';
+if (origin && !origin.startsWith('https://')) throw Error('PUBLIC_ORIGIN requires HTTPS');
+const playerUrl = ip => (origin || `http://${ip}:${PORT}`) + '/player';
+import {saveDriver, history} from './store.js';
 
 async function bootstrap() {
   const app = express();
   const server = http.createServer(app);
   const io = new Server(server, {
-    cors: { origin: '*' },
+    maxHttpBufferSize: 65536,
+    allowRequest: (req, done) => done(null, !origin || !req.headers.origin || req.headers.origin === origin),
     pingInterval: 10000,
     pingTimeout: 5000
   });
@@ -50,7 +49,7 @@ async function bootstrap() {
   // API endpoint for server & network info
   app.get('/api/info', async (req, res) => {
     const hostIp = (req.hostname && req.hostname !== 'localhost' && req.hostname !== '127.0.0.1') ? req.hostname : lanIp;
-    const defaultUrl = `http://${hostIp}:${PORT}/player`;
+    const defaultUrl = playerUrl(hostIp);
     let qrDataUrl = '';
     try {
       qrDataUrl = await QRCode.toDataURL(defaultUrl, {
@@ -73,7 +72,7 @@ async function bootstrap() {
 
   // Dynamic QR Code endpoint
   app.get('/api/qr', async (req, res) => {
-    const text = req.query.text || `http://${lanIp}:${PORT}/player`;
+    const text = req.query.text || playerUrl(lanIp);
     try {
       const qrDataUrl = await QRCode.toDataURL(text, {
         width: 320,
@@ -90,14 +89,29 @@ async function bootstrap() {
   io.on('connection', (socket) => {
     console.log(`[Socket Connected] ${socket.id}`);
 
+    let windowStart=Date.now(), packets=0, joins=0;
+    socket.use(([event, data, ack], next) => {
+      if(Date.now()-windowStart>=1000){windowStart=Date.now(); packets=joins=0;}
+      const reject=()=>{if(typeof ack==='function') ack({success:false,error:'Invalid or unauthorized request'});};
+      if(++packets>1200 || !data || typeof data!=='object') return reject();
+      if(event==='host:create_room' && roomManager.getRoomByHostId(socket.id)) return reject();
+      if(event.startsWith('host:') && event!=='host:create_room' &&
+         (typeof data.roomCode!=='string' || roomManager.rooms.get(data.roomCode)?.hostId!==socket.id)) return reject();
+      if(data.trackId!==undefined && !['GRAND_PRIX','COASTAL','ALPHA_RACING'].includes(data.trackId)) return reject();
+      if(event==='player:join_room' && (++joins>4 || typeof data.roomCode!=='string' ||
+          typeof data.name!=='string' || /[<>&"']/.test(data.name) ||
+          !Number.isInteger(data.carIndex??0) || (data.carIndex??0)<0 || (data.carIndex??0)>=CAR_CATALOG.length ||
+          (data.sessionId!==undefined && (typeof data.sessionId!=='string'||data.sessionId.length>100)))) return reject();
+      next();
+    });
     // HOST: Create a race room
     socket.on('host:create_room', async (options = {}, callback) => {
       const room = roomManager.createRoom(socket.id, options);
       socket.join(room.code);
 
       // Local Wi-Fi join URL using laptop's reachable IPv4 address and server port
-      const hostIp = resolveHostAddress(options.clientHostname);
-      const joinUrl = `http://${hostIp}:${PORT}/player?room=${room.code}`;
+      const hostIp = origin ? new URL(origin).hostname : resolveHostAddress(options.clientHostname);
+      const joinUrl = playerUrl(hostIp) + "?room=" + room.code;
       let qrDataUrl = '';
       try {
         qrDataUrl = await QRCode.toDataURL(joinUrl, {
@@ -109,7 +123,7 @@ async function bootstrap() {
         console.error('QR code generation failed:', e);
       }
 
-      console.log(`[Room Created] Code: ${room.code} by Host ${socket.id} (LAN Join URL: ${joinUrl})`);
+      console.log(`[Room Created] Code: ${room.code} by Host ${socket.id} (Join URL: ${joinUrl})`);
 
       if (typeof callback === 'function') {
         callback({
@@ -126,7 +140,7 @@ async function bootstrap() {
 
     // HOST: Stream real-time race telemetry to player controllers (speed, rank, HP, status, track)
     socket.on('host:sync_race_state', ({ roomCode, players, trackId }) => {
-      socket.to(roomCode).emit('race:live_state', { players, trackId });
+      socket.to(roomCode).volatile.emit('race:live_state', { players, trackId });
     });
 
     // HOST: Add simulated AI bot to official server roster
@@ -163,7 +177,7 @@ async function bootstrap() {
     });
 
     // PLAYER: Join a room (supports session ID for reliable reconnect)
-    socket.on('player:join_room', ({ roomCode, name, carIndex, sessionId }, callback) => {
+    socket.on('player:join_room', ({ roomCode, name, carIndex=0, sessionId, paint, accent }, callback) => {
       const result = roomManager.joinRoom(roomCode, socket.id, name, carIndex, sessionId);
 
       if (result.error) {
@@ -174,13 +188,21 @@ async function bootstrap() {
       }
 
       const { room, player, isReconnect } = result;
+      if (!isReconnect) {
+        const valid = c => typeof c==='string' && /^#[0-9a-f]{6}$/i.test(c);
+        player.car = {...player.car, color:valid(paint)?paint:player.car.color,
+          secondaryColor:valid(accent)?accent:player.car.secondaryColor};
+      }
+      saveDriver(player);
+      socket.emit('driver:history', history(player));
+      const publicPlayer = roomManager.getPublicRoomData(room).players.find(p=>p.id===player.id);
       socket.join(room.code);
 
       console.log(`[Player ${isReconnect ? 'Reconnected' : 'Joined'}] ${player.name} (${player.car.name}) in room ${room.code} slot ${player.slot}`);
 
       // Notify host of new or reconnected player
       io.to(room.hostId).emit(isReconnect ? 'room:player_reconnected' : 'room:player_joined', {
-        player,
+        player: publicPlayer,
         room: roomManager.getPublicRoomData(room)
       });
 
@@ -348,7 +370,7 @@ async function bootstrap() {
     console.log(`  🏎️  NEON RUSH ARENA - TECH EXPO RACING SERVER`);
     console.log(`=================================================`);
     console.log(`  Host Screen:   http://localhost:${PORT}`);
-    console.log(`  LAN Join URL:  http://${lanIp}:${PORT}/player`);
+    console.log(`  Join URL: ${playerUrl(lanIp)}`);
     console.log(`  Status: Ready for Expo Connections on port ${PORT}`);
     console.log(`=================================================\n`);
   });

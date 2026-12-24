@@ -1624,3 +1624,11 @@ html, body {
     display: none;
   }
 }
+
+#lobby-screen .glass-card{background:linear-gradient(125deg,#091827f5,#0c1e30de);border-top:2px solid #7feeff;border-radius:6px}
+.brand-title,.roster-count,.giant-code{font-style:italic}
+#room-code-display{font-size:clamp(22px,2.6vw,38px);letter-spacing:3px;color:#ddff48;text-shadow:none}
+#direct-url-text{overflow-wrap:anywhere;white-space:normal}
+#btn-start-race:not(:disabled){color:#0b1621;background:linear-gradient(112deg,#dfff45,#93efb5);clip-path:polygon(7% 0,100% 0,93% 100%,0 100%)}
+.expo-toggle-wrapper{display:flex;flex-wrap:wrap;gap:12px}
+.hud-time-container{font-variant-numeric:tabular-nums;border-bottom:2px solid #dfff45}

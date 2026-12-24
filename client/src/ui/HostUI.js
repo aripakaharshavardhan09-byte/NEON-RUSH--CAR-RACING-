@@ -187,7 +187,15 @@ export class HostUI {
   setRoomInfo(info) {
     this.roomCodeDisplay.textContent = info.roomCode;
     this.directUrlText.textContent = info.joinUrl;
-    this.wifiIpText.textContent = `WI-FI: ${info.lanIp}:${info.port} (ROOM ${info.roomCode})`;
+    this.directUrlText.title='Click to copy invitation';
+    this.directUrlText.style.cursor='pointer';
+    this.directUrlText.onclick=async()=>{
+      try {await navigator.clipboard.writeText(info.joinUrl); this.showNotification('GRID','Invite copied');}
+      catch {window.prompt('Copy invitation',info.joinUrl);}
+    };
+    const online=info.joinUrl.startsWith('https:');
+    this.wifiIpText.textContent = (online?'ONLINE':'LAN') + '  /  ' + info.roomCode;
+    document.querySelector('.wifi-note').textContent=online?'Join on mobile data or Wi-Fi':'Connect to the host Wi-Fi';
 
     if (info.qrDataUrl) {
       this.qrImage.src = info.qrDataUrl;

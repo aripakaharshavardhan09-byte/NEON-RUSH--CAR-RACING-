@@ -1,4 +1,26 @@
 import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+// Shape the shoulder line, fenders and glass without loading external meshes.
+function coachwork(w,h,l,cabin=false,hatch=false){
+  const g=new RoundedBoxGeometry(w,h,l,4,Math.min(h*.42,.21));
+  const p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    const t=z*2/l, upper=y/h+.5;
+    if(cabin){
+      const rake=t>0?.45:(hatch?.08:.38);
+      p.setXYZ(i,x*(1-.21*upper),y,z*(1-upper*rake));
+    }else{
+      const arch=Math.exp(-Math.pow((Math.abs(t)-.65)*5,2));
+      const flank=Math.abs(x)*2/w;
+      p.setXYZ(i,x*(.955+.045*arch-.09*Math.pow(t,6)),
+        y+upper*(.14*arch*flank*flank+.08-.13*Math.pow(Math.max(0,t),3)),z);
+    }
+  }
+  g.computeVertexNormals();
+  return g;
+}
 
 /**
  * Realistic Next-Generation 3D Racing Vehicles
@@ -44,9 +66,10 @@ export class Car {
     const sColor = new THREE.Color(this.secondaryColor);
 
     // Premium Automotive Clearcoat Shader Materials
-    const bodyMat = new THREE.MeshStandardMaterial({
+    const bodyMat = new THREE.MeshPhysicalMaterial({
+      clearcoat: 1, clearcoatRoughness: .19,
       color: pColor,
-      metalness: 0.92,
+      metalness: 0.48,
       roughness: 0.14,
       envMapIntensity: 1.2
     });
@@ -171,7 +194,7 @@ export class Car {
     const suvBaseY = 0.55;
 
     // 1. Boxy Tough Lower Body
-    const bodyGeo = new THREE.BoxGeometry(suvWidth, 0.75, suvLength);
+    const bodyGeo = new RoundedBoxGeometry(suvWidth,.75,suvLength,3,.14);
     const lowerBody = new THREE.Mesh(bodyGeo, bodyMat);
     lowerBody.position.y = suvBaseY + 0.37;
     lowerBody.castShadow = true;
@@ -282,19 +305,19 @@ export class Car {
     }
 
     // 1. Lower Aerodynamic Body
-    const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(bodyWidth, bodyHeight, bodyLength), bodyMat);
+    const lowerBody = new THREE.Mesh(coachwork(bodyWidth, bodyHeight, bodyLength), bodyMat);
     lowerBody.position.y = bodyHeight;
     lowerBody.castShadow = true;
     this.group.add(lowerBody);
 
     // 2. Sculpted Greenhouse Cockpit
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(bodyWidth * 0.78, cabinHeight, cabinLength), glassMat);
+    const cabin = new THREE.Mesh(coachwork(bodyWidth * .84, cabinHeight, cabinLength,true,this.type==='HATCH'), glassMat);
     cabin.position.set(0, bodyHeight + cabinHeight * 0.85, cabinZ);
     cabin.castShadow = true;
     this.group.add(cabin);
 
     // Roof panel
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(bodyWidth * 0.74, 0.04, cabinLength * 0.75), bodyMat);
+    const roof = new THREE.Mesh(new RoundedBoxGeometry(bodyWidth*.62,.055,cabinLength*.52,2,.025), bodyMat);
     roof.position.set(0, bodyHeight + cabinHeight * 1.35, cabinZ);
     this.group.add(roof);
 

@@ -38,10 +38,10 @@ export class PlayerSocket {
 
   getOrCreateSessionId() {
     try {
-      let id = sessionStorage.getItem('neon_player_session_id');
+      let id = localStorage.getItem('neon_player_session_id');
       if (!id) {
-        id = 'sess_' + Date.now() + '_' + Math.random().toString(36).substring(2, 11);
-        sessionStorage.setItem('neon_player_session_id', id);
+        id = Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');
+        localStorage.setItem('neon_player_session_id', id);
       }
       return id;
     } catch (e) {
@@ -75,7 +75,7 @@ export class PlayerSocket {
 
   bindEvents() {
     this.socket.on('connect', () => {
-      console.log('[PlayerSocket] Connected with socket ID:', this.socket.id, 'Session:', this.sessionId);
+      console.log('[PlayerSocket] Connected with socket ID:', this.socket.id);
       if (this.player && this.roomCode) {
         // Auto-rejoin if previously in a room with session ID
         this.setConnectionState('CONNECTING', 'Reconnecting to race...');
@@ -83,7 +83,7 @@ export class PlayerSocket {
           roomCode: this.roomCode,
           name: this.player.name,
           carIndex: this.player.carIndex ?? 0,
-          sessionId: this.sessionId
+          paint: document.getElementById('paint').value, accent: document.getElementById('accent').value, sessionId: this.sessionId
         }, (res) => {
           if (res && res.success) {
             const savedCarIndex = this.player.carIndex;
@@ -172,7 +172,7 @@ export class PlayerSocket {
         if (!resolved) {
           resolved = true;
           this.setConnectionState('DISCONNECTED', 'Timeout');
-          resolve({ success: false, error: 'Connection timed out. Check host Wi-Fi & retry.' });
+          resolve({ success: false, error: 'Connection timed out. Check network & retry.' });
         }
       }, 8000);
 
@@ -181,7 +181,7 @@ export class PlayerSocket {
           roomCode,
           name,
           carIndex,
-          sessionId: this.sessionId
+          paint: document.getElementById('paint').value, accent: document.getElementById('accent').value, sessionId: this.sessionId
         }, (res) => {
           if (resolved) return;
           resolved = true;
@@ -224,6 +224,6 @@ export class PlayerSocket {
 
   sendInputs(inputs) {
     if (!this.player || !this.socket.connected) return;
-    this.socket.emit('player:input', inputs);
+    this.socket.volatile.emit('player:input', inputs);
   }
 }

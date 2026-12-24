@@ -14,6 +14,7 @@ async function initHost() {
   const socket = new HostSocket();
   const minimap = new Minimap(minimapCanvas, game.track);
 
+  document.querySelector('#guide').onchange=e=>{game.physics.guided=e.target.checked;};
   let roomState = 'LOBBY';
   let botCounter = 1;
   const previousRanks = new Map(); // carId -> previousRank
@@ -243,7 +244,7 @@ async function initHost() {
 
   socket.onInputs = (allInputs) => {
     for (const [playerId, inputs] of Object.entries(allInputs)) {
-      game.updatePlayerInputs(playerId, inputs);
+      if (!game.cars.get(playerId)?.isBot) game.updatePlayerInputs(playerId, inputs);
     }
   };
 

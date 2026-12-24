@@ -226,6 +226,15 @@ export class PhysicsEngine {
     car.velocity.copy(moveDir).multiplyScalar(car.speed);
     car.position.addScaledVector(car.velocity, dt);
 
+    if (this.guided) {
+      const t=this.track.getProgress(car.position.x,car.position.z);
+      const i=Math.round(t*this.track.sampleCount)%this.track.sampleCount;
+      const side=this.track.sampledBinormals[i], along=this.track.sampledTangents[i];
+      const lateral=side.dot(car.position)-side.dot(this.track.sampledPoints[i]);
+      car.position.addScaledVector(side,car.laneOffset-lateral);
+      car.rotation=Math.atan2(along.x,along.z);
+    }
+
     // Particle emissions
     if (car.isBoosting) {
       this.particles.emitBoostFlames(car.position, car.rotation);
@@ -351,12 +360,12 @@ export class PhysicsEngine {
         delta.y = 0;
         const dist = delta.length();
 
-        if (dist < minDistance && dist > 0.01) {
+        if (dist < minDistance) {
           const overlap = (minDistance - dist) * 0.5;
-          const normal = delta.clone().normalize();
+          const normal = dist > .0001 ? delta.normalize() : new THREE.Vector3(1,0,0);
 
-          // Smooth separation: cap displacement to 0.4m per frame to prevent physics explosions
-          const sep = Math.min(overlap, 0.4);
+          // Resolve coincident centres as well as glancing contacts.
+          const sep = overlap;
           c1.position.addScaledVector(normal, sep);
           c2.position.addScaledVector(normal, -sep);
 
@@ -459,6 +468,7 @@ export class PhysicsEngine {
     const cp = this.track.checkpoints[car.checkpoint];
     if (cp) {
       car.position.copy(cp.position);
+      if(this.guided) car.position.addScaledVector(new THREE.Vector3(-cp.tangent.z,0,cp.tangent.x),car.laneOffset);
       car.position.y += 0.4;
       car.rotation = Math.atan2(cp.tangent.x, cp.tangent.z);
       car.speed = 0;
