@@ -5,14 +5,16 @@ services:
     plan: free
     region: singapore
     branch: feature/v2-free-online-racing
-    buildCommand: npm ci && npm run build
+    buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:
       - key: NODE_ENV
         value: production
       - key: NODE_VERSION
-        value: "22"
+        value: "22.22.0"
+      - key: DB_PATH
+        value: /tmp/arena.sqlite
       - key: MAX_ACTIVE_ROOMS
         value: "1"
       - key: MAX_SPECTATORS_PER_ROOM

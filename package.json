@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Multiplayer 3D Car Racing Game for Technology Expo with Smartphone Controllers",
   "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "dev": "node server/server.js",
     "start": "node server/server.js",

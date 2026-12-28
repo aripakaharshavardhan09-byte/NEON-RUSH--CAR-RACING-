@@ -6,7 +6,6 @@ import fs from 'fs';
 import { execSync } from 'child_process';
 import QRCode from 'qrcode';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
 
 import { getLocalIpAddress, resolveHostAddress } from './networkUtils.js';
 import { RoomManager, CAR_CATALOG } from './roomManager.js';
@@ -15,6 +14,7 @@ import { TRACK_CATALOG, isValidTrackId } from '../shared/tracks.js';
 import { RACE_MODES } from '../shared/vehicles.js';
 import { extractBearerToken, isValidEmail, sanitizeUsername, createRateLimiter } from './auth.js';
 import {
+  dbMode,
   saveDriver,
   history,
   registerUser,
@@ -57,8 +57,27 @@ process.on('unhandledRejection', (reason) => {
   console.error('[Unhandled Rejection]', reason);
 });
 
-const origin = process.env.PUBLIC_ORIGIN ? new URL(process.env.PUBLIC_ORIGIN).origin : '';
-if (origin && !origin.startsWith('https://')) throw Error('PUBLIC_ORIGIN requires HTTPS');
+function parseSafeOrigin(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  const cleaned = raw.trim();
+  if (!cleaned) return '';
+  try {
+    const candidate = cleaned.startsWith('http://') || cleaned.startsWith('https://')
+      ? cleaned
+      : `https://${cleaned}`;
+    const u = new URL(candidate);
+    if (u.protocol !== 'https:') {
+      console.warn(`[Config] Ignoring non-HTTPS PUBLIC_ORIGIN: ${cleaned}`);
+      return '';
+    }
+    return u.origin;
+  } catch {
+    console.warn(`[Config] Ignoring invalid PUBLIC_ORIGIN: ${cleaned}`);
+    return '';
+  }
+}
+
+const origin = parseSafeOrigin(process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL || '');
 const playerUrl = (ip) => (origin || `http://${ip}:${PORT}`) + '/player';
 const spectatorBaseUrl = (ip) => (origin || `http://${ip}:${PORT}`) + '/spectator';
 
@@ -127,6 +146,7 @@ async function bootstrap() {
   app.get('/readyz', (req, res) => {
     res.json({
       status: 'ready',
+      dbMode,
       rooms: roomManager.rooms.size,
       activeRaces: Array.from(roomManager.rooms.values()).filter((r) => r.state === 'RACING').length,
       lastTickMs: gameStateManager.lastTickMs
@@ -598,9 +618,10 @@ async function bootstrap() {
 
   const isProd = process.env.NODE_ENV === 'production';
   const distPath = path.resolve(__dirname, '../dist');
-  const hasDist = isProd && fs.existsSync(distPath) && fs.existsSync(path.join(distPath, 'index.html'));
+  const hasDist = fs.existsSync(distPath) && fs.existsSync(path.join(distPath, 'index.html'));
 
   if (hasDist) {
+    console.log(`[Static Serving] Serving production build from ${distPath} (dbMode=${dbMode})`);
     app.use(express.static(distPath));
     for (const [route, file] of Object.entries(pages)) {
       const target = path.join(distPath, file);
@@ -608,7 +629,13 @@ async function bootstrap() {
         app.get(route, (req, res) => res.sendFile(target));
       }
     }
+  } else if (isProd) {
+    console.error(`[Static Serving] Production build missing at ${distPath}. Run "npm run build".`);
+    app.get('/', (req, res) => {
+      res.status(503).send('<!doctype html><html><body style="font-family:sans-serif;background:#040914;color:#f1f5f9;padding:40px"><h1>NEON RUSH ARENA 2.0</h1><p>Production build (<code>dist/</code>) was not found. Configure build command: <code>npm ci --include=dev &amp;&amp; npm run build</code>.</p></body></html>');
+    });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       root: path.resolve(__dirname, '../client'),
       server: { middlewareMode: true },

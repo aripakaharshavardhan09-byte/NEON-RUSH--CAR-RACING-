@@ -4,16 +4,57 @@
  * deployments, preserving existing guest `drivers` / `races` / `entries` tables.
  * See db/migrations/001_init_postgres.sql for the matching PostgreSQL schema.
  */
-import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 import { CAR_CATALOG, sanitizeCustomization, DEFAULT_CUSTOMIZATION } from '../shared/vehicles.js';
 import { TRACK_CATALOG } from '../shared/tracks.js';
 import { hashPassword, verifyPassword, generateToken, hashToken, SESSION_TTL_MS } from './auth.js';
 
-const dbPath = process.env.DB_PATH || 'arena.sqlite';
-export const db = new DatabaseSync(dbPath);
+let DatabaseSync = null;
+try {
+  ({ DatabaseSync } = await import('node:sqlite'));
+} catch (err) {
+  console.warn('[Store] node:sqlite unavailable in this runtime, using in-memory fallback:', err.message);
+}
 
-db.exec(`
+const dbPath = process.env.DB_PATH || 'arena.sqlite';
+export let dbMode = 'memory';
+export let db = null;
+
+if (DatabaseSync) {
+  try {
+    db = new DatabaseSync(dbPath);
+    dbMode = 'sqlite';
+  } catch (err) {
+    console.warn(`[Store] Could not open SQLite at "${dbPath}" (${err.message}); falling back to in-memory SQLite.`);
+    try {
+      db = new DatabaseSync(':memory:');
+      dbMode = 'sqlite-memory';
+    } catch (memErr) {
+      console.warn('[Store] In-memory SQLite unavailable, using JS Map fallback:', memErr.message);
+      db = null;
+      dbMode = 'memory';
+    }
+  }
+}
+
+// Lightweight in-memory fallback store used ONLY if node:sqlite is missing on the host runtime
+const mem = {
+  drivers: new Map(),
+  races: [],
+  users: new Map(),
+  sessions: new Map(),
+  customizations: new Map(),
+  settings: new Map(),
+  friendships: new Map(),
+  blocks: new Set(),
+  reports: [],
+  achievements: new Map(),
+  tournaments: [],
+  leaderboards: [],
+  logs: []
+};
+
+if (db) db.exec(`
 PRAGMA journal_mode=WAL;
 PRAGMA foreign_keys=ON;
 
@@ -168,32 +209,39 @@ const seedAchievements = [
   ['veteran_10', 'Seasoned Driver', 'Complete 10 races across any track.', '🔥', 400],
   ['social_star', 'Crew Chief', 'Add a friend to your gaming network.', '🤝', 120]
 ];
-const insertAch = db.prepare('INSERT OR IGNORE INTO achievements(id,title,description,icon,xp_reward) VALUES(?,?,?,?,?)');
-for (const a of seedAchievements) insertAch.run(...a);
+if (db) {
+  const insertAch = db.prepare('INSERT OR IGNORE INTO achievements(id,title,description,icon,xp_reward) VALUES(?,?,?,?,?)');
+  for (const a of seedAchievements) insertAch.run(...a);
 
-// Optional admin bootstrap via env vars (never hardcoded passwords)
-if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
-  const existing = db.prepare('SELECT id FROM users WHERE email=?').get(process.env.ADMIN_EMAIL.toLowerCase());
-  if (!existing) {
-    const now = Date.now();
-    db.prepare(`
-      INSERT INTO users(id, player_tag, username, email, password_hash, role, avatar_color, created_at, updated_at)
-      VALUES(?,?,?,?,?,'admin','#00f0ff',?,?)
-    `).run(
-      randomUUID(),
-      'NR-ADMIN',
-      process.env.ADMIN_USERNAME || 'Admin',
-      process.env.ADMIN_EMAIL.toLowerCase(),
-      hashPassword(process.env.ADMIN_PASSWORD),
-      now,
-      now
-    );
+  // Optional admin bootstrap via env vars (never hardcoded passwords)
+  if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
+    const existing = db.prepare('SELECT id FROM users WHERE email=?').get(process.env.ADMIN_EMAIL.toLowerCase());
+    if (!existing) {
+      const now = Date.now();
+      db.prepare(`
+        INSERT INTO users(id, player_tag, username, email, password_hash, role, avatar_color, created_at, updated_at)
+        VALUES(?,?,?,?,?,'admin','#00f0ff',?,?)
+      `).run(
+        randomUUID(),
+        'NR-ADMIN',
+        process.env.ADMIN_USERNAME || 'Admin',
+        process.env.ADMIN_EMAIL.toLowerCase(),
+        hashPassword(process.env.ADMIN_PASSWORD),
+        now,
+        now
+      );
+    }
   }
 }
 
 const sessionHash = (p) => createHash('sha256').update(p.sessionId || p.id || 'anon').digest('hex');
 
 export function logAudit(actor, action, meta = null) {
+  if (!db) {
+    mem.logs.unshift({ actor: actor || 'system', action, meta: meta ? JSON.stringify(meta) : null, created_at: Date.now() });
+    if (mem.logs.length > 100) mem.logs.pop();
+    return;
+  }
   try {
     db.prepare('INSERT INTO audit_logs(actor, action, meta, created_at) VALUES(?,?,?,?)')
       .run(actor || 'system', action, meta ? JSON.stringify(meta) : null, Date.now());
@@ -202,6 +250,10 @@ export function logAudit(actor, action, meta = null) {
 
 // --- Legacy guest helpers (preserved) ---
 export function saveDriver(p) {
+  if (!db) {
+    mem.drivers.set(sessionHash(p), { name: p.name, car: p.car, updated: Date.now() });
+    return;
+  }
   try {
     db.prepare('INSERT OR REPLACE INTO drivers VALUES(?,?,?,?)').run(sessionHash(p), p.name, JSON.stringify(p.car), Date.now());
   } catch (e) {
@@ -210,6 +262,14 @@ export function saveDriver(p) {
 }
 
 export function history(p) {
+  if (!db) {
+    const h = sessionHash(p);
+    return mem.races.filter((r) => r.entries.some((e) => e.driver === h)).slice(0, 10)
+      .map((r) => {
+        const ent = r.entries.find((e) => e.driver === h);
+        return { track: r.track, date: r.started, result: r.results.find((res) => res.playerId === ent?.player) };
+      });
+  }
   try {
     return db.prepare('SELECT track,started,results,player FROM races JOIN entries ON races.id=entries.race WHERE driver=? ORDER BY races.id DESC LIMIT 10')
       .all(sessionHash(p))
@@ -225,6 +285,13 @@ export function history(p) {
 
 export function archive(room) {
   const ended = Date.now();
+  if (!db) {
+    const entries = [];
+    for (const p of room.players.values()) if (!p.isBot) entries.push({ driver: sessionHash(p), player: p.id });
+    mem.races.unshift({ id: mem.races.length + 1, track: room.trackId, started: room.raceStartTime || ended, ended, results: room.results, entries });
+    if (mem.races.length > 50) mem.races.pop();
+    return;
+  }
   db.exec('BEGIN');
   try {
     const race = db.prepare('INSERT INTO races(track,started,ended,results) VALUES(?,?,?,?)')
@@ -293,6 +360,7 @@ export function publicUser(row) {
 }
 
 export function registerUser({ username, email, password, avatarColor }) {
+  if (!db) return { error: 'Account storage requires Node 22.13+ SQLite or PostgreSQL DATABASE_URL.' };
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanName = String(username || '').trim();
   if (db.prepare('SELECT 1 FROM users WHERE email=? OR LOWER(username)=LOWER(?)').get(cleanEmail, cleanName)) {
@@ -315,6 +383,7 @@ export function registerUser({ username, email, password, avatarColor }) {
 }
 
 export function loginUser({ email, password, userAgent }) {
+  if (!db) return { error: 'Account storage requires Node 22.13+ SQLite or PostgreSQL DATABASE_URL.' };
   const cleanEmail = String(email || '').trim().toLowerCase();
   const row = db.prepare('SELECT * FROM users WHERE email=?').get(cleanEmail);
   if (!row || !verifyPassword(password, row.password_hash)) {
@@ -334,7 +403,7 @@ export function createSession(userId, userAgent = '') {
 }
 
 export function getUserByToken(token) {
-  if (!token) return null;
+  if (!token || !db) return null;
   const now = Date.now();
   const row = db.prepare(`
     SELECT u.* FROM auth_sessions s
@@ -345,7 +414,7 @@ export function getUserByToken(token) {
 }
 
 export function revokeSession(token) {
-  if (!token) return;
+  if (!token || !db) return;
   db.prepare('DELETE FROM auth_sessions WHERE token_hash=?').run(hashToken(token));
 }
 
@@ -398,7 +467,7 @@ export function saveVehicleCustomization(userId, carId, rawConfig) {
 }
 
 export function getUserVehicleConfig(userId, carId) {
-  if (!userId || !carId) return null;
+  if (!userId || !carId || !db) return null;
   const row = db.prepare('SELECT config_json FROM vehicle_customizations WHERE user_id=? AND car_id=?').get(userId, carId);
   if (!row) return null;
   try { return JSON.parse(row.config_json); } catch { return null; }
@@ -451,6 +520,7 @@ export function getUserAchievements(userId) {
 
 // --- Leaderboards & History ---
 export function getLeaderboard(trackId = 'ALL', limit = 25) {
+  if (!db) return [];
   const safeLimit = Math.max(1, Math.min(100, Number(limit) || 25));
   if (trackId && trackId !== 'ALL') {
     return db.prepare(`
@@ -549,6 +619,7 @@ export function submitReport({ reporterId, targetUsername, reason, details }) {
 
 // --- Tournaments ---
 export function listTournaments() {
+  if (!db) return mem.tournaments;
   return db.prepare('SELECT * FROM tournaments ORDER BY created_at DESC LIMIT 20').all();
 }
 
@@ -562,11 +633,11 @@ export function createTournament({ title, trackId, maxPlayers = 8, createdBy, st
 
 // --- Admin Overview & Export ---
 export function getAdminStats(roomManager) {
-  const userCount = db.prepare('SELECT COUNT(*) AS c FROM users').get().c;
-  const raceCount = db.prepare('SELECT COUNT(*) AS c FROM races').get().c;
-  const openReports = db.prepare('SELECT * FROM player_reports WHERE status=? ORDER BY created_at DESC LIMIT 25').all('open');
-  const recentRaces = db.prepare('SELECT id, track, started, ended FROM races ORDER BY id DESC LIMIT 15').all();
-  const logs = db.prepare('SELECT actor, action, meta, created_at FROM audit_logs ORDER BY id DESC LIMIT 30').all();
+  const userCount = db ? db.prepare('SELECT COUNT(*) AS c FROM users').get().c : mem.users.size;
+  const raceCount = db ? db.prepare('SELECT COUNT(*) AS c FROM races').get().c : mem.races.length;
+  const openReports = db ? db.prepare('SELECT * FROM player_reports WHERE status=? ORDER BY created_at DESC LIMIT 25').all('open') : [];
+  const recentRaces = db ? db.prepare('SELECT id, track, started, ended FROM races ORDER BY id DESC LIMIT 15').all() : mem.races.slice(0, 15);
+  const logs = db ? db.prepare('SELECT actor, action, meta, created_at FROM audit_logs ORDER BY id DESC LIMIT 30').all() : mem.logs.slice(0, 30);
   const rooms = Array.from(roomManager.rooms.values()).map((r) => ({
     code: r.code,
     state: r.state,
